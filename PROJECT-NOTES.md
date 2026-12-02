@@ -60,8 +60,9 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   "cron-job daytrade", hanya repo Radar-DayTrade, Actions read/write, tanpa kedaluwarsa>. Cron GitHub tetap sebagai
   cadangan (runner idempoten). Bagian 2 tidak dijadwalkan di cron-job.org (mode sesi1 / jual besok tidak butuh).
   Respons GitHub menyebut API versi 2022-11-28 "sunset" 10 Mar 2028 → sebelum itu cek/ubah header versi API.
-- 2 Des 2026: IDX tidak dipantau seharian. Cron bagian 2 milik 1 Des baru jalan 07:24 WIB 2 Des (telat ±19 jam), dianggap
-  "bagian 2" untuk 2 Des, menunggu sesi 2 tapi habis batas 340 menit pukul 13:04 lalu menandai p2 "done". Dispatch
+- 2 Des 2026: IDX tidak dipantau seharian. Cron GitHub milik 1 Des jalan telat dan terhitung untuk 2 Des: "bagian 1" mulai
+  00:22 WIB, menunggu sampai batas 340 menit (06:02, sekalian menilai WIFI flat −0,54R) lalu menandai p1 "done"; "bagian 2"
+  mulai 07:24, habis batas 13:04 sebelum sesi 2 lalu menandai p2 "done". Dispatch
   cron-job.org 08:15 menunggu di antrean concurrency yang sama dan DIBATALKAN GitHub saat cron cadangan ikut antre (hanya 1
   run pending per grup). Firestore normal (run sempat baca/tulis). Diperbaiki di v0.7.2. Karena mode IDX kini "akhir sesi 2",
   disarankan job cron-job.org ke-3: "DayTrade IDX sesi 2" `45 12 * * 1-5`, body part "2".
