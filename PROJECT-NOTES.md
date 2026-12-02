@@ -40,6 +40,12 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   getDocFromServer/getDocsFromServer — getDocs biasa diam-diam memberi cache KOSONG saat koneksi Firestore putus (HP);
   (2) hasil muat yang sudah usang (tab pindah / muat baru) dibuang, cache per pasar; (3) koneksi putus → data terakhir tetap
   tampil + coba ulang otomatis; (4) cek ulang saat aplikasi kembali dibuka; (5) remoteWarn hanya mematikan sinkron kalau ditolak rules.
+- v0.7.2 (3 Des 2026) perbaikan "IDX 2 Des tidak dipantau sama sekali": (1) jadwal GitHub memanggil runner dengan
+  `--part auto` → bagian dipilih dari jam saat run benar-benar mulai (IDX: sebelum akhir sesi 1 = bagian 1; US: sebelum
+  12:00 ET = bagian 1); (2) run yang mulai terlalu awal (jendelanya di luar batas 340 menit) keluar TANPA menandai bagian
+  "done"; (3) concurrency dipisah per pemicu (`daytrade-<pasar>-<event>`) → dispatch cron-job.org tidak lagi dibatalkan oleh
+  cron GitHub yang antre; kunci dua run = heartbeat + cek ulang 8 detik ("runner lain mengambil alih"); (4) bagian 2 IDX
+  kirim peringatan Telegram kalau sesi 1 hari itu tidak terpantau; (5) commit arsip `git pull --rebase -X theirs`.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX
@@ -54,6 +60,11 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   "cron-job daytrade", hanya repo Radar-DayTrade, Actions read/write, tanpa kedaluwarsa>. Cron GitHub tetap sebagai
   cadangan (runner idempoten). Bagian 2 tidak dijadwalkan di cron-job.org (mode sesi1 / jual besok tidak butuh).
   Respons GitHub menyebut API versi 2022-11-28 "sunset" 10 Mar 2028 → sebelum itu cek/ubah header versi API.
+- 2 Des 2026: IDX tidak dipantau seharian. Cron bagian 2 milik 1 Des baru jalan 07:24 WIB 2 Des (telat ±19 jam), dianggap
+  "bagian 2" untuk 2 Des, menunggu sesi 2 tapi habis batas 340 menit pukul 13:04 lalu menandai p2 "done". Dispatch
+  cron-job.org 08:15 menunggu di antrean concurrency yang sama dan DIBATALKAN GitHub saat cron cadangan ikut antre (hanya 1
+  run pending per grup). Firestore normal (run sempat baca/tulis). Diperbaiki di v0.7.2. Karena mode IDX kini "akhir sesi 2",
+  disarankan job cron-job.org ke-3: "DayTrade IDX sesi 2" `45 12 * * 1-5`, body part "2".
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.

@@ -26,7 +26,9 @@ const A = {};
 process.argv.slice(2).forEach((x, i, all) => { if (x.startsWith("--")) A[x.slice(2)] = all[i + 1] && !all[i + 1].startsWith("--") ? all[i + 1] : true; });
 const M = MARKETS[A.market || "idx"];
 if (!M) throw new Error("--market idx|us");
-const PART = Number(A.part || 1);
+// --part auto (dipakai jadwal GitHub): bagian dipilih dari jam bursa saat run BENAR-BENAR mulai,
+// karena cron GitHub bisa telat berjam-jam (cron bagian 2 kemarin bisa baru jalan pagi ini).
+let PART = A.part === "auto" ? 0 : Number(A.part || 1);
 const SIM = !!A.simulate;
 const DRY = SIM || !!A.dry;
 const LABEL = `[DayTrade ${M.name}]`;
@@ -51,7 +53,7 @@ const store = A.store === "resilient" // uji jalur kuota habis secara lokal
   : DRY ? fileStore(A.state || null)
   : await resilientStore({ market: M.id, file: path.join("data", "daytrade", `state-${M.id}.enc`), keyMaterial: keyMaterial(), log: (m) => console.log(m) });
 const degradedNote = () => (store.degraded?.() ? "\n⚠️ Firestore sedang tidak tersedia (kuota harian habis?) — jurnal disimpan aman di repo dan disinkron otomatis nanti; app belum menampilkannya." : "");
-const runId = `${process.env.GITHUB_RUN_ID || "local"}-${PART}`;
+let runId = `${process.env.GITHUB_RUN_ID || "local"}-${PART}`;
 
 // ---------------------------------------------------------------- Telegram
 const esc = (s) => String(s ?? "").replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
@@ -326,10 +328,35 @@ async function main() {
   const runner = (await store.runner(M.id)) || {};
   const today = localParts(now(), M.tz).date;
   if (S.autoEnabled === false || S.autoEnabled === "false") { log("mode otomatis dimatikan di Pengaturan"); return; }
+  const ss0 = M.sessions(today);
+  if (!PART) {
+    const nowMin = localParts(now(), M.tz).min;
+    PART = !ss0 ? 1 : M.id === "idx" ? (nowMin < ss0[0][1] ? 1 : 2) : (nowMin < 12 * 60 ? 1 : 2);
+    runId = `${process.env.GITHUB_RUN_ID || "local"}-${PART}`;
+    log(`bagian dipilih otomatis dari jam sekarang: ${PART}`);
+  }
+  if (ss0 && !SIM) {
+    // run yang mulai jauh sebelum jamnya (cron telat semalaman) tidak boleh menghabiskan batas waktu
+    // lalu menandai bagian ini "selesai" tanpa memantau apa pun — keluar saja, biarkan jadwal berikutnya.
+    const T0 = (min) => localToSec(today, min, M.tz);
+    const need0 = PART === 2 && M.id === "idx" ? T0(ss0.at(-1)[0] - 5) : T0(ss0[0][0] - 1);
+    const maxEnd = now() + (+A["max-minutes"] || 340) * 60;
+    if (need0 > maxEnd - 30 * 60) { log(`terlalu awal untuk bagian ${PART} (pasar baru dipantau ${hhmm(localParts(need0, M.tz).min)}) — keluar tanpa menandai selesai`); return; }
+  }
   if (runner.parts?.[today]?.[`p${PART}`] === "done") { log(`bagian ${PART} hari ini sudah selesai (jadwal cadangan)`); return; }
   if (!SIM && runner.heartbeat && runner.runId !== runId && Date.now() - Date.parse(runner.heartbeat) < 240e3 && !["selesai", "bagian selesai", "libur", "gagal"].includes(runner.state)) { log("runner lain sedang jalan"); return; }
   const beat = (state, extra = {}) => store.setRunner(M.id, { runId, part: PART, date: today, state, heartbeat: iso(), ...extra });
   await beat("jalan", { parts: { [today]: { [`p${PART}`]: "running" } } });
+  if (!SIM) {
+    // dua run bisa mulai hampir bersamaan (cron-job.org + cron GitHub): yang terakhir menulis yang jalan
+    await new Promise(r => setTimeout(r, 8000));
+    const again = await store.runner(M.id);
+    if (again?.runId && again.runId !== runId) { log("runner lain mengambil alih — keluar"); return; }
+    if (M.id === "idx" && PART === 2 && ss0 && !again?.parts?.[today]?.p1 && runner.missNotice !== today) {
+      await tg(`⚠️ <b>${LABEL}</b> Sesi 1 hari ini tidak terpantau (jadwal tidak jalan/tertunda). Pemantauan lanjut di sesi 2.`);
+      await store.setRunner(M.id, { missNotice: today });
+    }
+  }
   if (!runner.firstRun) { await tg(`✅ <b>${LABEL} runner otomatis aktif</b>\nSinyal, hasil, dan ringkasan harian akan dikirim ke sini. Mode paper — tidak ada order ke broker.`); await store.setRunner(M.id, { firstRun: iso() }); }
 
   const fees = feesFrom(S);

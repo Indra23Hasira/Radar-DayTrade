@@ -47,3 +47,13 @@ test("runner US 4→5 Nov: posisi semalam dinilai di malam berikutnya", () => {
   assert.equal(r.outcome, "stop");
   assert.equal(r.gap, true);                         // 5 Nov dibuka di bawah stop
 });
+
+test("--part auto: bagian dipilih dari jam mulai (cron GitHub bisa telat berjam-jam)", () => {
+  const a = path.join(os.tmpdir(), `dt-auto1-${Date.now()}.json`);
+  const o1 = sim("idx", "2026-11-06", a, ["--part", "auto", "--start", "07:24"]);
+  assert.ok(o1.includes("bagian dipilih otomatis dari jam sekarang: 1"));
+  assert.equal(JSON.parse(fs.readFileSync(a, "utf8")).runner.idx.parts["2026-11-06"].p1, "done");
+  const b = path.join(os.tmpdir(), `dt-auto2-${Date.now()}.json`);
+  const o2 = sim("idx", "2026-11-05", b, ["--part", "auto", "--start", "13:05"]);
+  assert.ok(o2.includes("bagian dipilih otomatis dari jam sekarang: 2"));
+});
