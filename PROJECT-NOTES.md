@@ -36,6 +36,10 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
 - v0.7 (26 Nov 2026) tombol **"Coba demo tanpa login"** di layar masuk: data contoh dari lib/demo.js (acak ber-seed,
   ±16 hari bursa per pasar, sinyal hari ini, runner contoh), banner "Mode demo", tidak membaca/menulis Firestore dan tidak
   menyentuh localStorage (kecuali cache kurs). Scanner/rencana tetap pakai harga Yahoo asli. Data asli tetap terkunci rules.
+- v0.7.1 (3 Des 2026) perbaikan "sinyal kadang hilang / tab US menampilkan data IDX": (1) loadAuto memakai
+  getDocFromServer/getDocsFromServer — getDocs biasa diam-diam memberi cache KOSONG saat koneksi Firestore putus (HP);
+  (2) hasil muat yang sudah usang (tab pindah / muat baru) dibuang, cache per pasar; (3) koneksi putus → data terakhir tetap
+  tampil + coba ulang otomatis; (4) cek ulang saat aplikasi kembali dibuka; (5) remoteWarn hanya mematikan sinkron kalau ditolak rules.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX

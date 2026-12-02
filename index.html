@@ -298,7 +298,7 @@
 
   </div><!-- /marketView -->
 
-  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.7 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
+  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.7.1 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
 </main>
 
 <script type="module">
@@ -410,6 +410,7 @@ $("demoLogin").onclick = (e) => { e.preventDefault(); location.reload(); };
 
 let remoteOk = true;
 function remoteWarn(e) {
+  if (!/permission|unauthenticated/i.test(`${e.code} ${e.message}`)) { console.warn("Firestore sementara gagal:", e); return; } // koneksi putus ≠ ditolak
   if (!remoteOk) return;
   remoteOk = false;
   $("scanMsg").innerHTML = `<div class="msg err">Firestore menolak akses (${esc(e.code || e.message)}). Data disimpan di perangkat ini dulu. Tambahkan rules daytrade (lihat README) supaya tersinkron.</div>`;
@@ -420,14 +421,14 @@ async function loadRemote() {
     const local = ls.get(`dt_settings_${m}`, null);
     S.settings[m] = { ...DEFAULTS[m], ...(local || {}) };
     try {
-      const snap = await getDoc(doc(S.db, "daytradeSettings", m));
+      const snap = await fsGet(doc(S.db, "daytradeSettings", m));
       if (snap.exists()) S.settings[m] = { ...DEFAULTS[m], ...snap.data() };
       if (m === "us" && !S.settings.us.v3) { S.settings.us.flat = "next"; S.settings.us.v3 = true; }
     } catch (e) { remoteWarn(e); }
   }
   S.trades = ls.get("dt_trades", []);
   try {
-    const snap = await getDocs(query(collection(S.db, "daytradeTrades"), orderBy("createdAt", "desc"), limit(300)));
+    const snap = await fsQuery(query(collection(S.db, "daytradeTrades"), orderBy("createdAt", "desc"), limit(300)));
     if (!snap.empty || !S.trades.length) S.trades = snap.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) { remoteWarn(e); }
 }
@@ -863,7 +864,9 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
   $("usNote").classList.toggle("hidden", S.market !== "us");
   renderAll();
   runScan(false);
-  S.autoSigs = null;
+  const c = S.autoCache[S.market];
+  if (c) renderAuto(c.runner, c.sigs, c.sigDate, S.market);
+  else { $("autoStatus").textContent = "memuat…"; $("autoInfo").textContent = ""; $("autoSigDate").textContent = ""; $("autoSigBody").innerHTML = `<tr><td colspan="5" class="empty">memuat…</td></tr>`; $("autoStats").innerHTML = ""; $("autoCurve").innerHTML = ""; $("autoCriteria").innerHTML = ""; }
   loadAuto(true);
 });
 
@@ -871,43 +874,58 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
 const STATUS_TAG = { pass: ["trig", "PASS"], block: ["block", "BLOCK"], extended: ["warn", "TERLALU JAUH"], late: ["exp", "TERLAMBAT"] };
 // Hemat kuota Firestore (Spark, dipakai bersama Radar IDX): trade otomatis hanya dibaca ulang
 // kalau runner menulis sesuatu yang baru; status dicek tiap 5 menit saat halaman terlihat.
-async function loadAuto(force = false) {
-  if (S.demo && DEMO) { renderAuto(DEMO.runner[S.market], DEMO.sigs[S.market], DEMO.sigDate[S.market]); renderJournal(); return; }
+// Baca LANGSUNG dari server. getDoc/getDocs biasa diam-diam memberi hasil dari cache (bisa kosong) kalau
+// koneksi ke Firestore sedang putus (sering di HP / jaringan lambat) — itulah penyebab "sinyal hilang".
+const fsGet = (ref) => (S.fs.getDocFromServer || S.fs.getDoc)(ref);
+const fsQuery = (q) => (S.fs.getDocsFromServer || S.fs.getDocs)(q);
+S.autoSeq = 0; S.autoCache = {};
+async function loadAuto(force = false, attempt = 0) {
+  const market = S.market;
+  if (S.demo && DEMO) { renderAuto(DEMO.runner[market], DEMO.sigs[market], DEMO.sigDate[market], market); renderJournal(); return; }
   if (!S.db || !S.user) return;
-  const { doc, getDoc, collection, getDocs, query, where } = S.fs;
-  const m = M();
+  const { doc, collection, query, where } = S.fs;
+  const seq = ++S.autoSeq;
+  const stale = () => seq !== S.autoSeq || market !== S.market; // hasil lama / tab sudah pindah → buang
+  const m = MARKETS[market], cache = S.autoCache[market];
   let runner = null, sigs = [], sigDate = localParts(Math.floor(Date.now() / 1000), m.tz).date;
   try {
-    const r = await getDoc(doc(S.db, "daytradeRunner", S.market));
+    const r = await fsGet(doc(S.db, "daytradeRunner", market));
     runner = r.exists() ? r.data() : null;
-    const q = async (d) => (await getDocs(query(collection(S.db, "daytradeSignals"), where("market", "==", S.market), where("date", "==", d)))).docs.map(x => x.data());
-    const stamp = `${S.market}|${runner?.lastScan || ""}|${runner?.summaryDate || ""}|${runner?.signalsToday || ""}|${runner?.state || ""}`;
-    const changed = force || stamp !== S.autoStamp;
-    S.autoStamp = stamp;
-    if (changed || !S.autoSigs) {
+    const q = async (d) => (await fsQuery(query(collection(S.db, "daytradeSignals"), where("market", "==", market), where("date", "==", d)))).docs.map(x => x.data());
+    const stamp = `${runner?.lastScan || ""}|${runner?.summaryDate || ""}|${runner?.signalsToday || ""}|${runner?.state || ""}|${runner?.heartbeat || ""}`;
+    if (force || !cache || stamp !== cache.stamp) {
       sigs = await q(sigDate);
       if (!sigs.length && runner?.date && runner.date !== sigDate) { sigDate = runner.date; sigs = await q(sigDate); }
-      const tq = await getDocs(query(collection(S.db, "daytradeTrades"), where("auto", "==", true), where("market", "==", S.market)));
+      const tq = await fsQuery(query(collection(S.db, "daytradeTrades"), where("auto", "==", true), where("market", "==", market)));
       const fresh = tq.docs.map(d => ({ id: d.id, ...d.data() }));
-      S.trades = S.trades.filter(t => !(t.auto && t.market === S.market)).concat(fresh);
-      S.autoSigs = { sigs, sigDate };
-    } else ({ sigs, sigDate } = S.autoSigs);
+      S.trades = S.trades.filter(t => !(t.auto && t.market === market)).concat(fresh);
+      S.autoCache[market] = { stamp, runner, sigs, sigDate, at: Date.now() };
+    } else ({ sigs, sigDate } = cache);
   } catch (e) {
-    $("autoStatus").textContent = "tidak bisa dibaca";
+    if (stale()) return;
     const quota = /resource-exhausted|quota/i.test(`${e.code} ${e.message}`);
+    const perm = /permission|unauthenticated/i.test(`${e.code} ${e.message}`);
+    if (cache) renderAuto(cache.runner, cache.sigs, cache.sigDate, market); // tetap tampilkan data terakhir yang benar
+    $("autoDot").className = "dot"; $("autoStatus").textContent = cache ? "data terakhir (gagal memuat ulang)" : "tidak bisa dibaca";
+    const retry = !quota && !perm && attempt < 3;
     $("autoInfo").innerHTML = `<div class="msg err">${quota
       ? "Kuota harian Firestore (dipakai bersama Radar IDX) sedang habis — pulih 15:00 WIB. Runner tetap jalan & mengirim Telegram; data muncul di sini setelah kuota pulih."
-      : `Data otomatis tidak terbaca (${esc(e.code || e.message)}). Pastikan rules Firestore daytrade* sudah diperbarui (lihat SETUP-OTOMATIS.md).`}</div>`;
+      : perm ? `Data otomatis tidak terbaca (${esc(e.code || e.message)}). Pastikan rules Firestore daytrade* sudah diperbarui (lihat SETUP-OTOMATIS.md).`
+      : `Koneksi ke database terputus (${esc(e.code || e.message)}).${retry ? " Mencoba lagi otomatis…" : " Tekan Muat ulang."}`}</div>`;
+    if (retry) setTimeout(() => { if (market === S.market) loadAuto(true, attempt + 1); }, 8000 * (attempt + 1));
     return;
   }
-  renderAuto(runner, sigs, sigDate);
+  if (stale()) return;
+  renderAuto(runner, sigs, sigDate, market);
   renderJournal();
 }
 $("btnAutoRefresh").onclick = () => loadAuto(true);
 setInterval(() => { if (document.visibilityState === "visible" && !S.replayAt) loadAuto(); }, 5 * 60_000);
+// kembali ke tab/aplikasi setelah HP tidur: cek ulang (1 baca kalau tidak ada yang berubah)
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.user && !S.replayAt) loadAuto(); });
 
-function renderAuto(runner, sigs, sigDate) {
-  const m = M(), P = m.price;
+function renderAuto(runner, sigs, sigDate, market = S.market) {
+  const m = MARKETS[market], P = m.price, st = S.settings[market];
   if (!runner) {
     $("autoDot").className = "dot"; $("autoStatus").textContent = "belum pernah jalan";
     $("autoInfo").textContent = "Runner GitHub Actions belum pernah berjalan untuk pasar ini. Ikuti SETUP-OTOMATIS.md di repo (service account + Telegram).";
@@ -938,7 +956,7 @@ function renderAuto(runner, sigs, sigDate) {
       <td><span class="tag ${tag[0]}">${tag[1]}</span></td><td>${plan}</td><td class="hide-m">${res}</td></tr>`;
   }).join("") : `<tr><td colspan="5" class="empty">Belum ada sinyal${sigDate ? " " + dayLabel(sigDate) : ""}.</td></tr>`;
   // rapor
-  const autoTrades = S.trades.filter(t => t.auto && t.market === S.market && !t.replay);
+  const autoTrades = S.trades.filter(t => t.auto && t.market === market && !t.replay);
   const r = report(autoTrades);
   const v = verdictOf(r);
   $("autoVerdict").innerHTML = `<span class="tag ${v === "LULUS" ? "pass" : "exp"}" style="margin-left:6px">${v}</span>`;
@@ -948,8 +966,8 @@ function renderAuto(runner, sigs, sigDate) {
     <div class="stat"><div class="v ${(r.avgR ?? 0) >= 0 ? "pos" : "neg"}">${r.avgR == null ? "-" : fmtR(r.avgR)}</div><div class="l">Rata-rata R</div></div>
     <div class="stat"><div class="v ${r.totalPnl >= 0 ? "pos" : "neg"}">${r.n ? m.money(r.totalPnl) : "-"}</div><div class="l">Total P/L paper</div></div>
     <div class="stat"><div class="v neg">${r.n ? "-" + r.maxDD.toFixed(1) + "R" : "-"}</div><div class="l">Drawdown terdalam</div></div>
-    ${(() => { const b = paperBalance(ST(), autoTrades); return b.on && b.start ? `<div class="stat"><div class="v ${b.realized >= 0 ? "pos" : "neg"}">${m.money(b.balance)}</div><div class="l">Saldo paper (awal ${m.money(b.start)}, ${(b.pct * 100).toFixed(1)}%)</div></div>` : ""; })()}`;
-  if ($("balanceInfo")) $("balanceInfo").innerHTML = balanceText(m, ST());
+    ${(() => { const b = paperBalance(st, autoTrades); return b.on && b.start ? `<div class="stat"><div class="v ${b.realized >= 0 ? "pos" : "neg"}">${m.money(b.balance)}</div><div class="l">Saldo paper (awal ${m.money(b.start)}, ${(b.pct * 100).toFixed(1)}%)</div></div>` : ""; })()}`;
+  if ($("balanceInfo")) $("balanceInfo").innerHTML = balanceText(m, st);
   $("autoCurve").innerHTML = r.curve.length >= 2 ? curveSvg(r.curve) : `<div class="faint">Kurva muncul setelah ada minimal 2 trade selesai.</div>`;
   $("autoCriteria").innerHTML = CRITERIA.map(c => `<li><span class="${c.ok(r) ? "pos" : "neg"}">${c.ok(r) ? "✓" : "✗"}</span><span>${esc(c.label)}</span><span class="d">${esc(c.val(r))}</span></li>`).join("");
 }
@@ -1003,7 +1021,7 @@ async function loadCombined(force) {
   if (S.db && S.user && (force || !S.combinedAt || Date.now() - S.combinedAt > 5 * 60e3)) {
     try {
       const { collection, getDocs, query, where } = S.fs;
-      const tq = await getDocs(query(collection(S.db, "daytradeTrades"), where("auto", "==", true)));
+      const tq = await fsQuery(query(collection(S.db, "daytradeTrades"), where("auto", "==", true)));
       S.trades = S.trades.filter(t => !t.auto).concat(tq.docs.map(d => ({ id: d.id, ...d.data() })));
       S.combinedAt = Date.now();
     } catch (e) { $("cInfo").innerHTML = `<div class="msg err">Trade otomatis tidak terbaca (${esc(e.code || e.message)}) — yang tampil hanya data yang sudah dimuat.</div>`; }
