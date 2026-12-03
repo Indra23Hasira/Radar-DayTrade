@@ -114,6 +114,12 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   (terbaik −0,81%) → mati. BSJP (beli penutupan, jual besok pagi): 5 menit hanya "K1 naik kuat + IHSG naik, jual 09:30"
   lolos (pilih +0,54% n33, uji +0,68% n35, menang 37%, PF 1,39); versi jual 10:00 hampir nol (+0,10/+0,15%) dan per jam
   2 tahun (jual 10:00) −0,45%/trade, 1/8 kuartal → kalau ada edge, hanya di 30 menit pertama; sampel 68 trade = lemah.
+- 3 Des 2026 uji BSJP IDX 10 tahun (tools/uji-bsjp-idx.mjs, harian 2017–Des 2026, likuiditas dicek per tanggal, harga lelang
+  tanpa selip): pola kenaikan malam saham "naik kuat" NYATA (kotor +0,39–0,45%/trade untuk K1/K2, jual di pembukaan) tapi
+  fee 0,4% memakannya → bersih −0,01 s.d. +0,05%/trade (terbaik K2 tanpa IHSG: +0,05%, PF 1,12, +4,6%/th, DD 39%, untung
+  3/10 tahun; untungnya terkumpul di 2020 & 2025). Ditahan s.d. penutupan lebih buruk (kenaikan hilang siang). Filter
+  IHSG tidak membantu jangka panjang. K3 (naik tenang) minus semua. 0 lolos. Versi pertama (+1 tick) −0,45…−0,9% → terlalu berat.
+  Varian "jual 09:30" tidak bisa diuji jangka panjang (Yahoo 5 menit hanya 60 hari).
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.
