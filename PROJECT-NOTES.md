@@ -46,6 +46,10 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   "done"; (3) concurrency dipisah per pemicu (`daytrade-<pasar>-<event>`) → dispatch cron-job.org tidak lagi dibatalkan oleh
   cron GitHub yang antre; kunci dua run = heartbeat + cek ulang 8 detik ("runner lain mengambil alih"); (4) bagian 2 IDX
   kirim peringatan Telegram kalau sesi 1 hari itu tidak terpantau; (5) commit arsip `git pull --rebase -X theirs`.
+- v0.7.3 (3 Des 2026) kunci runner saat tidur: tidur >200 dtk mencatat `wakeAt` di daytradeRunner; run lain menganggapnya
+  hidup s.d. wakeAt+4 menit (dulu heartbeat basi 4 menit → run cron GitHub 05:42 yang tidur s.d. 08:59 bisa "diambil alih"
+  dispatch 08:15 dan keduanya jalan paralel = Telegram dobel; jurnal aman karena id trade/sinyal = pasar_tanggal_saham).
+  Tiap siklus cek `runId` masih miliknya; kalau tidak → mundur tanpa menandai selesai. Biaya ±80 baca + ±80 tulis/hari/pasar.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX
@@ -65,7 +69,7 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   mulai 07:24, habis batas 13:04 sebelum sesi 2 lalu menandai p2 "done". Dispatch
   cron-job.org 08:15 menunggu di antrean concurrency yang sama dan DIBATALKAN GitHub saat cron cadangan ikut antre (hanya 1
   run pending per grup). Firestore normal (run sempat baca/tulis). Diperbaiki di v0.7.2. Karena mode IDX kini "akhir sesi 2",
-  disarankan job cron-job.org ke-3: "DayTrade IDX sesi 2" `45 12 * * 1-5`, body part "2".
+  dibuat job cron-job.org ke-3 (3 Des, uji coba 204): "DayTrade IDX sesi 2" `45 12 * * 1-5`, body part "2".
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.

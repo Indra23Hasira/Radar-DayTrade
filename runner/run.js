@@ -344,8 +344,14 @@ async function main() {
     if (need0 > maxEnd - 30 * 60) { log(`terlalu awal untuk bagian ${PART} (pasar baru dipantau ${hhmm(localParts(need0, M.tz).min)}) — keluar tanpa menandai selesai`); return; }
   }
   if (runner.parts?.[today]?.[`p${PART}`] === "done") { log(`bagian ${PART} hari ini sudah selesai (jadwal cadangan)`); return; }
-  if (!SIM && runner.heartbeat && runner.runId !== runId && Date.now() - Date.parse(runner.heartbeat) < 240e3 && !["selesai", "bagian selesai", "libur", "gagal"].includes(runner.state)) { log("runner lain sedang jalan"); return; }
-  const beat = (state, extra = {}) => store.setRunner(M.id, { runId, part: PART, date: today, state, heartbeat: iso(), ...extra });
+  // runner lain dianggap hidup kalau heartbeat-nya baru, ATAU ia sedang tidur dengan jam bangun yang tercatat (wakeAt)
+  const alive = runner.heartbeat && (Date.now() - Date.parse(runner.heartbeat) < 240e3 || (runner.wakeAt && Date.now() < Date.parse(runner.wakeAt) + 240e3));
+  if (!SIM && alive && runner.runId !== runId && !["selesai", "bagian selesai", "libur", "gagal"].includes(runner.state)) { log("runner lain sedang jalan"); return; }
+  const beat = (state, extra = {}) => store.setRunner(M.id, { runId, part: PART, date: today, state, heartbeat: iso(), wakeAt: null, ...extra });
+  // tidur panjang: catat jam bangun supaya run lain (cron-job.org / cron GitHub) tidak mengira runner ini mati
+  const nap = async (sec) => { if (!SIM && sec - now() > 200) await store.setRunner(M.id, { runId, heartbeat: iso(), wakeAt: new Date(sec * 1000).toISOString() }); await sleepUntil(sec); };
+  // setelah bangun: kalau run lain sudah mengambil alih, mundur (jangan kirim sinyal dobel)
+  const stillMine = async () => SIM || (await store.runner(M.id))?.runId === runId;
   await beat("jalan", { parts: { [today]: { [`p${PART}`]: "running" } } });
   if (!SIM) {
     // dua run bisa mulai hampir bersamaan (cron-job.org + cron GitHub): yang terakhir menulis yang jalan
@@ -416,7 +422,8 @@ async function main() {
     if (t >= untilSec) break;
     const anyOpen = trades.some(x => x.result?.status !== "closed");
     if (!needEntries && !anyOpen) break; // bagian ini tidak punya tugas
-    if (t < startNeeded) { await sleepUntil(Math.min(startNeeded, untilSec)); continue; }
+    if (t < startNeeded) { await nap(Math.min(startNeeded, untilSec)); continue; }
+    if (last > 0 && !(await stillMine())) { log("runner lain mengambil alih — keluar tanpa menandai selesai"); return; }
     await evaluateOpen(trades, fees, today);
     if (needEntries && t >= orReady && t <= entryEnd) {
       // Data intraday Yahoo untuk IDX sering terlambat beberapa menit: kalau belum ada kandidat, coba lagi tiap
@@ -462,7 +469,7 @@ async function main() {
     if (now() < orReady) wake = Math.min(orReady, untilSec);
     if (wake <= now()) wake = now() + 30;
     if (++last > 400) break;
-    await sleepUntil(wake);
+    await nap(wake);
   }
 
   await evaluateOpen(trades, fees, today);
