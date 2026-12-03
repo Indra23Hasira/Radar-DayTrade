@@ -97,6 +97,11 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   pilih "reclaim OR15, stop low hari itu, 2R, SPY naik" +0,43R (61 trade) → bagian uji −0,50R (39) = kebetulan/overfit.
   Rata-rata per dimensi (semua negatif): reclaim −0,10 > orb2 −0,14 > orb −0,21; filter SPY −0,12 vs −0,20; OR30 sedikit
   lebih baik; VWAP & batas jam beli tidak berpengaruh. Setelan sekarang (orb OR15 or_mid 1,5R): pilih −0,43R, uji −0,24R.
+- 3 Des 2026 uji skema US putaran 3 (tools/uji-skema-us-2th.mjs, bar per jam 5 Feb 2024–2 Des 2026, 708 hari, 513 saham,
+  12 skema ditentukan di awal: orb60 or_mid/or_low, reclaim60 × SPY naik × 1R/2R): **0 lolos, SEMUA negatif di SEMUA
+  kuartal** (−0,07 s.d. −0,15R/trade, 1.000–2.000 trade; terbaik orb60 or_low ±SPY −0,07R). Biaya (komisi min $1 per order
+  pada risiko $50 ≈ 0,04R + slippage 0,05% ≈ 0,03R) ≈ 0,07R/trade → sebelum biaya edge ≈ nol. Kesimpulan: keluarga skema
+  ORB/reclaim long di saham besar AS tidak punya edge; berhenti mencari varian di keluarga ini.
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.
