@@ -108,6 +108,12 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   SPY $5rb −13%/th (komisi min $1), $25rb +0,9%, $100rb +2,5%; QQQ $25rb +2,3%, $100rb +3,6%; akun margin SPY $25rb +4,2%;
   Top 10 malam 20 hari $25rb −31%/th, $100rb +2,9% (DD 29%). 2022 semua minus (−9 s.d. −14%). Kesimpulan: tidak layak —
   lebih rendah dari sekadar menahan ETF.
+- 3 Des 2026 uji skema IDX putaran 1 (tools/uji-idx.mjs, 134 saham likuid; 5 menit 11 Sep–3 Des 2026 pilih/uji 60/40;
+  per jam 5 Jan 2024–3 Des 2026). DAY TRADE opening range (orb/orb2/reclaim × OR15/30 × stop OR/−2%/−3% × TP +2/3/4% ×
+  jual sesi1/sesi2 × IHSG): 0/216 & 0/72 lolos, rata-rata −1,1 s.d. −1,3%/trade bersih, SEMUA kuartal 2 tahun negatif
+  (terbaik −0,81%) → mati. BSJP (beli penutupan, jual besok pagi): 5 menit hanya "K1 naik kuat + IHSG naik, jual 09:30"
+  lolos (pilih +0,54% n33, uji +0,68% n35, menang 37%, PF 1,39); versi jual 10:00 hampir nol (+0,10/+0,15%) dan per jam
+  2 tahun (jual 10:00) −0,45%/trade, 1/8 kuartal → kalau ada edge, hanya di 30 menit pertama; sampel 68 trade = lemah.
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.
