@@ -92,6 +92,11 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   1,5R −0,25R, 2R −0,24R, 3R −0,23R (DD ±30R). Batas jam beli 22:30/23:00/23:30 tidak berpengaruh (jatah 3 trade/hari
   sudah habis sebelum 22:30). Kesimpulan: breakout ORB long pada saham OR teramai cenderung gagal di periode ini →
   jangan uang sungguhan; skema tetap jalan paper.
+- 3 Des 2026 uji skema US putaran 2 (tools/uji-skema-us.mjs, 320 skema: orb/orb2/reclaim × SPY naik × >VWAP × OR15/30 ×
+  stop × target 1–3R × beli s.d. 23:00/tanpa batas; pilih 7 Okt–9 Nov, uji 10 Nov–2 Des): **0 lolos**. Terbaik di bagian
+  pilih "reclaim OR15, stop low hari itu, 2R, SPY naik" +0,43R (61 trade) → bagian uji −0,50R (39) = kebetulan/overfit.
+  Rata-rata per dimensi (semua negatif): reclaim −0,10 > orb2 −0,14 > orb −0,21; filter SPY −0,12 vs −0,20; OR30 sedikit
+  lebih baik; VWAP & batas jam beli tidak berpengaruh. Setelan sekarang (orb OR15 or_mid 1,5R): pilih −0,43R, uji −0,24R.
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.
