@@ -33,6 +33,9 @@ test("runner IDX 6 Nov: DEFI terlalu jauh, jurnal & ringkasan", () => {
 
 test("runner US 4→5 Nov: posisi semalam dinilai di malam berikutnya", () => {
   const st = path.join(os.tmpdir(), `dt-us-${Date.now()}.json`);
+  // skema lama "jual besok" (sebelum 3 Des 2026) — setelan tersimpan tanpa penanda v8 → harus DIUBAH ke skema harian,
+  // jadi tes ini memakai setelan v8 yang sengaja memilih jual besok
+  fs.writeFileSync(st, JSON.stringify({ settings: { us: { v8: true, flat: "next", nextExit: "23:30", autoTargetRule: "2R", settlement: false } }, runner: {}, trades: [], signals: {} }));
   sim("us", "2026-11-04", st, ["--start", "08:45"]);
   let s = JSON.parse(fs.readFileSync(st, "utf8"));
   const t = s.trades.find(x => x.symbol === "TSLA");
@@ -56,4 +59,13 @@ test("--part auto: bagian dipilih dari jam mulai (cron GitHub bisa telat berjam-
   const b = path.join(os.tmpdir(), `dt-auto2-${Date.now()}.json`);
   const o2 = sim("idx", "2026-11-05", b, ["--part", "auto", "--start", "13:05"]);
   assert.ok(o2.includes("bagian dipilih otomatis dari jam sekarang: 2"));
+});
+
+test("US skema harian: setelan lama dimigrasi, beli s.d. 23:00 WIB, jual hari yang sama, kas cair T+1", () => {
+  const st = path.join(os.tmpdir(), `dt-us-h-${Date.now()}.json`);
+  fs.writeFileSync(st, JSON.stringify({ settings: { us: { flat: "next", nextExit: "23:30", autoTargetRule: "2R", v3: true } }, runner: {}, trades: [], signals: {} }));
+  const out = sim("us", "2026-11-04", st, ["--start", "08:45"]);
+  assert.ok(out.includes("entry s.d. 11:00, jual 15:55"), out.split("\n").find(l => l.includes("mulai bagian")));
+  const s = JSON.parse(fs.readFileSync(st, "utf8"));
+  for (const t of s.trades) { assert.equal(t.overnight, false); assert.equal(t.flatDate, "2026-11-04"); assert.equal(t.result?.status, "closed"); assert.equal(t.targetRule, "1.5R"); }
 });

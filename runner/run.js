@@ -14,12 +14,12 @@ import {
   parseChart, evaluateEntry, planExit, timeMachine, historyReplay, sizeOrder, riskCheck, prevCloseOf,
   gapStats, evaluateTrade, marketClock, localParts, localToSec, hhmm, dayLabel, toWIB, openingRange, verdict,
 } from "../lib/engine.js";
-import { DEFAULTS, feesFrom } from "../lib/defaults.js";
+import { DEFAULTS, feesFrom, migrateSettings } from "../lib/defaults.js";
 import { report, CRITERIA, verdictOf, fmtR } from "../lib/report.js";
 import { yahooLive, yahooFixtures, mapLimit } from "./sources.js";
 import { fileStore, resilientStore } from "./store.js";
 import { IDX_FALLBACK } from "./idx-fallback.js";
-import { effectiveSettings, paperBalance } from "../lib/balance.js";
+import { effectiveSettings, paperBalance, settledCash } from "../lib/balance.js";
 
 // ---------------------------------------------------------------- argumen & lingkungan
 const A = {};
@@ -216,7 +216,11 @@ async function onSignal(c, e, ctx) {
   catch (err) { return finish("block", [err.message]); }
   const ts = todayStats(trades, today);
   const account = { ...S, equity: +S.equity, cash: Math.max(0, +S.cash - ts.openValue), maxLossPerTrade: +S.maxLossPerTrade, maxPositionPct: +S.maxPositionPct, cashBufferPct: +S.cashBufferPct };
+  // akun cash T+1: hanya uang yang sudah cair yang boleh dipakai beli
+  const cashT1 = settledCash(ctx.S, trades, M, today);
+  if (cashT1.on) account.cash = Math.max(0, Math.min(account.cash, cashT1.settled));
   const order = sizeOrder({ market: M, symbol: c.symbol, plan, account, fees });
+  if (!order.ok && cashT1.on && cashT1.pending > 0) order.reason = `${order.reason} — kas cair ${money(Math.max(0, cashT1.settled))}, ${money(cashT1.pending)} baru cair ${dayLabel(cashT1.pendingDate)} (aturan akun cash T+1)`;
   if (order.ok && order.shares !== plan.refShares) plan = planExit({ ...rules, refShares: order.shares });
   let tm = null, hist = null;
   try { tm = timeMachine({ market: M, date: today, parsed: p, plan, fromMin: detectMin, flatMin: win.flatMin, flatDate: win.flatDate, prevClose, fees }); } catch (err) { log(`TM ${c.symbol}: ${err.message}`); }
@@ -258,7 +262,7 @@ async function onSignal(c, e, ctx) {
     `🟢 <b>${LABEL} SINYAL ${esc(c.symbol)}</b> · ${atWIB(today, detectMin + 5)}`,
     `Beli ${qty(order)} @ ${P(plan.entry)} (breakout ${e.time}${M.id === "us" ? " ET" : ""} di ${P(e.entry)}${lagMin >= 3 ? `, data terlambat ${lagMin} mnt` : ""})`,
     `Stop ${P(plan.stop)} · Target ${P(plan.target)} · R bersih ${summary.rNet}`,
-    win.overnight ? `Pasang bracket GTC. Jual paling lambat ${sell}` : `Jual paling lambat ${sell}`,
+    win.overnight ? `Pasang bracket GTC. Jual paling lambat ${sell}` : M.id === "us" ? `Pasang bracket (TP + SL) lalu boleh tidur — kalau belum kena, tutup otomatis ${sell}` : `Jual paling lambat ${sell}`,
     `Rugi di stop ≈ ${money(order.maxLoss)}${win.overnight ? " (bisa lebih kalau gap)" : ""}`,
     tm ? `Time Machine: target ${pctTxt(tm.pTarget)} · stop ${pctTxt(tm.pStop)}${win.overnight ? ` (gap ${pctTxt(tm.pGapStop)})` : ""} — ${esc(tm.verdict.text.split(":")[0])}` : "",
     hist && hist.triggered ? `Riwayat 60 hari: ${hist.triggered} sinyal, rata-rata ${rTxt(hist.avgR)}` : "",
@@ -304,6 +308,7 @@ async function dailySummary(today, trades, sigs, uniInfo) {
     `<b>Rapor otomatis</b> (${r.n} trade selesai): ${r.n ? `menang ${pctTxt(r.winRate)} · rata-rata ${fmtR(r.avgR)} · total ${money(r.totalPnl)} · drawdown terdalam -${r.maxDD.toFixed(1)}R` : "belum ada"}`,
     `Kelayakan: <b>${verdictOf(r)}</b> — ${CRITERIA.map(c => `${c.ok(r) ? "✓" : "✗"} ${c.val(r)}`).join(" · ")}`,
     (() => { const b = paperBalance(SET || {}, trades); return b.on && b.start ? `💰 Saldo paper: <b>${money(b.balance)}</b> (modal awal ${money(b.start)}, ${b.realized >= 0 ? "+" : ""}${(b.pct * 100).toFixed(1)}%)` : ""; })(),
+    (() => { const c = settledCash(SET || {}, trades, M, today); return c.on ? `💵 Kas cair (boleh dipakai beli): <b>${money(Math.max(0, c.settled))}</b>${c.pending > 0 ? ` · ${money(c.pending)} cair ${dayLabel(c.pendingDate)}` : ""}` : ""; })(),
     uniInfo?.warn ? `⚠️ ${esc(uniInfo.warn)}` : "",
     degradedNote().trim(),
   ];
@@ -323,7 +328,7 @@ function archive(today, cands) {
 // ---------------------------------------------------------------- utama
 async function main() {
   const S0 = await store.settings(M.id);
-  const S = { ...DEFAULTS[M.id], ...S0 };
+  const S = { ...DEFAULTS[M.id], ...(Object.keys(S0 || {}).length ? migrateSettings(M.id, S0) : {}) };
   SET = S;
   const runner = (await store.runner(M.id)) || {};
   const today = localParts(now(), M.tz).date;

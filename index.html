@@ -298,7 +298,7 @@
 
   </div><!-- /marketView -->
 
-  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.7.3 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
+  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.8.0 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
 </main>
 
 <script type="module">
@@ -307,9 +307,9 @@ import {
   marketClock, chartUrl, parseChart, evaluateEntry, planExit, timeMachine, historyReplay, sizeOrder,
   riskCheck, ticketText, prevCloseOf, hhmm, localParts, evaluateTrade, gapStats, toWIB, dayLabel,
 } from "./lib/engine.js";
-import { DEFAULTS } from "./lib/defaults.js";
+import { DEFAULTS, migrateSettings } from "./lib/defaults.js";
 import { report, CRITERIA, verdictOf, fmtR } from "./lib/report.js";
-import { paperBalance, effectiveSettings } from "./lib/balance.js";
+import { paperBalance, effectiveSettings, settledCash } from "./lib/balance.js";
 
 // ---------------------------------------------------------------- konfigurasi
 const firebaseConfig = {
@@ -328,7 +328,8 @@ const FIELDS = [
   ["buyPct", "Fee beli %", "num"], ["sellPct", "Fee jual % (incl. pajak)", "num"], ["perShare", "Komisi per lembar", "num"],
   ["minOrder", "Komisi min per order", "num"], ["maxPct", "Komisi maks % nilai order", "num"],
   ["blocked", "Kode diblokir (koma)", "text"],
-  ["nextExit", "Mode jual besok: jam beli/jual maks (WIB)", "text", "us"],
+  ["nextExit", "Batas jam beli (WIB) — mode jual besok: sekaligus jam jual maks", "text", "us"],
+  ["settlement", "Akun cash: beli hanya pakai uang yang sudah cair (T+1, hindari good faith violation)", "bool", "us"],
   ["autoEnabled", "Mode otomatis aktif", "bool"],
   ["compound", "Saldo berjalan: modal ikut untung/rugi trade otomatis", "bool"], ["balanceFrom", "Saldo berjalan: hitung mulai tanggal (YYYY-MM-DD, kosong = semua)", "text"], ["autoTopN", "Otomatis: jumlah kandidat dipantau", "num"],
   ["minAvgValue", "Otomatis: min nilai transaksi rata-rata 20 hari (Rp)", "num", "idx"], ["minPrice", "Otomatis: harga minimum", "num"],
@@ -398,7 +399,7 @@ $("btnDemo").onclick = async () => {
   const { makeDemo } = await import("./lib/demo.js");
   DEMO = makeDemo();
   S.demo = true; remoteOk = false;
-  S.settings = { idx: { ...DEFAULTS.idx }, us: { ...DEFAULTS.us } };
+  S.settings = { idx: { ...DEFAULTS.idx }, us: { ...DEFAULTS.us, settlement: false } }; // data contoh tidak mengikuti batas kas, jadi kas cair T+1 dimatikan di demo
   S.trades = DEMO.trades;
   $("loginOverlay").classList.add("hidden");
   $("demoBanner").classList.remove("hidden");
@@ -418,13 +419,15 @@ function remoteWarn(e) {
 async function loadRemote() {
   const { doc, getDoc, collection, getDocs, query, orderBy, limit } = S.fs;
   for (const m of ["idx", "us"]) {
-    const local = ls.get(`dt_settings_${m}`, null);
-    S.settings[m] = { ...DEFAULTS[m], ...(local || {}) };
+    let raw = ls.get(`dt_settings_${m}`, null);
+    S.settings[m] = { ...DEFAULTS[m], ...(raw || {}) };
     try {
       const snap = await fsGet(doc(S.db, "daytradeSettings", m));
-      if (snap.exists()) S.settings[m] = { ...DEFAULTS[m], ...snap.data() };
+      if (snap.exists()) { raw = snap.data(); S.settings[m] = { ...DEFAULTS[m], ...raw }; }
       if (m === "us" && !S.settings.us.v3) { S.settings.us.flat = "next"; S.settings.us.v3 = true; }
     } catch (e) { remoteWarn(e); }
+    // skema US harian (v8): dipasang sekali ke setelan tersimpan lama, lalu disimpan supaya runner & perangkat lain ikut
+    if (raw && Object.keys(raw).length && migrateSettings(m, raw) !== raw) { S.settings[m] = { ...S.settings[m], ...migrateSettings(m, raw) }; saveSettings(m); }
   }
   S.trades = ls.get("dt_trades", []);
   try {
@@ -814,9 +817,17 @@ function renderJournal() {
 function balanceText(m, st) {
   const trades = S.trades.filter(t => t.auto && t.market === m.id);
   const { S: eff, b, factor } = effectiveSettings(st, trades);
-  if (!b.on) return `Saldo berjalan <b>mati</b>: ukuran posisi selalu dihitung dari modal ${m.money(b.start)}, berapa pun untung/rugi sebelumnya.`;
+  if (!b.on) return `Saldo berjalan <b>mati</b>: ukuran posisi selalu dihitung dari modal ${m.money(b.start)}, berapa pun untung/rugi sebelumnya.` + cashText(m, st, trades);
   return `💰 Saldo paper sekarang <b>${m.money(b.balance)}</b> (modal awal ${m.money(b.start)} ${b.realized >= 0 ? "+" : "−"} ${m.money(Math.abs(b.realized)).replace("−", "")} dari ${b.n} trade otomatis selesai${b.from ? ` sejak ${b.from}` : ""}, ${(b.pct * 100).toFixed(1)}%). ` +
-    `Trade otomatis berikutnya memakai: rugi maks per trade <b>${m.money(eff.maxLossPerTrade)}</b>, batas rugi harian <b>${m.money(eff.dailyLossLimit)}</b>${factor < 0.999 || factor > 1.001 ? ` (×${factor.toFixed(3)} dari setelan)` : ""}.`;
+    `Trade otomatis berikutnya memakai: rugi maks per trade <b>${m.money(eff.maxLossPerTrade)}</b>, batas rugi harian <b>${m.money(eff.dailyLossLimit)}</b>${factor < 0.999 || factor > 1.001 ? ` (×${factor.toFixed(3)} dari setelan)` : ""}.` + cashText(m, st, trades);
+}
+function cashText(m, st, trades) {
+  const c = settledCash(st, trades, m, localParts(nowSec(), m.tz).date);
+  if (!c.on) return "";
+  return `<br>💵 Kas cair (boleh dipakai beli hari ini): <b>${m.money(Math.max(0, c.settled))}</b>` +
+    (c.pending > 0 ? ` · ${m.money(c.pending)} hasil jual baru cair ${c.pendingDate}` : "") +
+    (c.tied > 0 ? ` · ${m.money(c.tied)} masih di posisi terbuka` : "") +
+    `. Akun cash: uang hasil jual cair 1 hari bursa kemudian (T+1); sinyal yang butuh lebih dari kas cair otomatis diperkecil/ditolak.`;
 }
 function renderSettings() {
   const st = ST();
@@ -966,7 +977,8 @@ function renderAuto(runner, sigs, sigDate, market = S.market) {
     <div class="stat"><div class="v ${(r.avgR ?? 0) >= 0 ? "pos" : "neg"}">${r.avgR == null ? "-" : fmtR(r.avgR)}</div><div class="l">Rata-rata R</div></div>
     <div class="stat"><div class="v ${r.totalPnl >= 0 ? "pos" : "neg"}">${r.n ? m.money(r.totalPnl) : "-"}</div><div class="l">Total P/L paper</div></div>
     <div class="stat"><div class="v neg">${r.n ? "-" + r.maxDD.toFixed(1) + "R" : "-"}</div><div class="l">Drawdown terdalam</div></div>
-    ${(() => { const b = paperBalance(st, autoTrades); return b.on && b.start ? `<div class="stat"><div class="v ${b.realized >= 0 ? "pos" : "neg"}">${m.money(b.balance)}</div><div class="l">Saldo paper (awal ${m.money(b.start)}, ${(b.pct * 100).toFixed(1)}%)</div></div>` : ""; })()}`;
+    ${(() => { const b = paperBalance(st, autoTrades); return b.on && b.start ? `<div class="stat"><div class="v ${b.realized >= 0 ? "pos" : "neg"}">${m.money(b.balance)}</div><div class="l">Saldo paper (awal ${m.money(b.start)}, ${(b.pct * 100).toFixed(1)}%)</div></div>` : ""; })()}
+    ${(() => { const c = settledCash(st, autoTrades, m, localParts(nowSec(), m.tz).date); return c.on ? `<div class="stat"><div class="v">${m.money(Math.max(0, c.settled))}</div><div class="l">Kas cair hari ini${c.pending > 0 ? ` (+${m.money(c.pending)} cair ${c.pendingDate})` : ""}</div></div>` : ""; })()}`;
   if ($("balanceInfo")) $("balanceInfo").innerHTML = balanceText(m, st);
   $("autoCurve").innerHTML = r.curve.length >= 2 ? curveSvg(r.curve) : `<div class="faint">Kurva muncul setelah ada minimal 2 trade selesai.</div>`;
   $("autoCriteria").innerHTML = CRITERIA.map(c => `<li><span class="${c.ok(r) ? "pos" : "neg"}">${c.ok(r) ? "✓" : "✗"}</span><span>${esc(c.label)}</span><span class="d">${esc(c.val(r))}</span></li>`).join("");

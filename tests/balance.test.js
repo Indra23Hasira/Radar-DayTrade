@@ -26,3 +26,25 @@ test("bisa dimatikan, dan dihitung mulai tanggal tertentu", () => {
   // saldo habis → tidak ada ukuran posisi
   assert.equal(effectiveSettings(S, [T(-25_000_000)]).S.maxLossPerTrade, 0);
 });
+
+test("kas cair T+1 (akun cash US): hasil jual baru bisa dipakai 1 hari bursa kemudian", async () => {
+  const { settledCash } = await import("../lib/balance.js");
+  const { MARKETS } = await import("../lib/markets.js");
+  const us = MARKETS.us, S = { cash: 5000, equity: 5000 };
+  const t1 = { auto: true, market: "us", date: "2026-11-04", value: 3000, result: { status: "closed", pnl: -50, exitDate: "2026-11-04" } };
+  // hari yang sama: 3000 terpakai, hasil jual 2950 belum cair
+  let c = settledCash(S, [t1], us, "2026-11-04");
+  assert.equal(c.settled, 2000); assert.equal(c.pending, 2950); assert.equal(c.pendingDate, "2026-11-05");
+  // besok: sudah cair → 5000 − 50
+  c = settledCash(S, [t1], us, "2026-11-05");
+  assert.equal(c.settled, 4950); assert.equal(c.pending, 0);
+  // Jumat → cair Senin (akhir pekan bukan hari bursa)
+  const t2 = { ...t1, date: "2026-11-06", result: { status: "closed", pnl: 30, exitDate: "2026-11-06" } };
+  c = settledCash(S, [t2], us, "2026-11-08");
+  assert.equal(c.pendingDate, "2026-11-09"); assert.equal(c.settled, 2000);
+  // posisi masih terbuka mengikat kas; IDX tidak memakai aturan ini
+  c = settledCash(S, [{ auto: true, market: "us", date: "2026-11-04", value: 1000, result: null }], us, "2026-11-04");
+  assert.equal(c.settled, 4000); assert.equal(c.tied, 1000);
+  assert.equal(settledCash({ cash: 1e8 }, [], MARKETS.idx, "2026-11-04").on, false);
+  assert.equal(settledCash({ ...S, settlement: false }, [], us, "2026-11-04").on, false);
+});

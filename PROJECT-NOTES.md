@@ -7,8 +7,12 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
 ## Keputusan Indra
 - Project terpisah dari Radar IDX/US (itu untuk swing/jangka panjang); app ini khusus day trade, tab IDX + US.
 - IDX: gaya "beli pagi jual siang" (mode default jual akhir sesi 1). Universe otomatis: nilai transaksi rata-rata ≥ Rp5 miliar.
-- US: mode "jual besok" — beli s.d. 23:30 WIB, jual paling lambat 23:30 WIB hari bursa berikutnya. Akun IBKR **cash**,
-  paket IBKR Pro (Fixed: $0,005/lembar, min $1, maks 1%). Universe: S&P 500 + Nasdaq-100.
+- US (mulai 3 Des 2026): skema **harian** — beli s.d. 23:00 WIB, bracket TP/SL (stop tengah OR, target 1,5R sementara),
+  yang belum kena ditutup otomatis 5 menit sebelum tutup; tujuannya bisa dipakai sungguhan tanpa begadang. Alasan: banyak
+  kena SL + risiko gap semalam di skema lama "jual besok" (beli s.d. 23:30, jual 23:30 WIB besok; jurnalnya tetap disimpan).
+  Akun IBKR **cash** → paper mengikuti aturan **T+1**: hasil jual baru cair 1 hari bursa kemudian, entry hanya dari kas
+  cair (hindari good faith violation) — supaya kelihatan pertumbuhan kas yang realistis. Paket IBKR Pro (Fixed: $0,005/lembar,
+  min $1, maks 1%). Universe: S&P 500 + Nasdaq-100.
 - Eksekusi **manual** (tidak ada API broker). Sistem otomatis hanya paper + Telegram (bot sama dengan Radar BTC/XAU).
 - Evaluasi = forward test jurnal otomatis tanpa pilih-pilih; kriteria lulus: ≥60 trade, avg R ≥ +0,10 setelah fee,
   PF ≥ 1,2, DD ≤ 10R, paruh awal & akhir positif.
@@ -50,6 +54,17 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   hidup s.d. wakeAt+4 menit (dulu heartbeat basi 4 menit → run cron GitHub 05:42 yang tidur s.d. 08:59 bisa "diambil alih"
   dispatch 08:15 dan keduanya jalan paralel = Telegram dobel; jurnal aman karena id trade/sinyal = pasar_tanggal_saham).
   Tiap siklus cek `runId` masih miliknya; kalau tidak → mundur tanpa menandai selesai. Biaya ±80 baca + ±80 tulis/hari/pasar.
+
+- v0.8 (3 Des 2026) **US harian + kas cair T+1**: preset "close" US memakai `nextExit` sebagai batas jam BELI (WIB);
+  setelan tersimpan lama dimigrasi sekali (penanda `v8`: flat close, nextExit 23:00, or_mid, 1.5R, settlement on) di app &
+  runner. lib/balance.js `settledCash()` (kas awal + P/L yang sudah cair − nilai posisi terbuka − hasil jual belum cair);
+  runner membatasi kas sizing ke kas cair (alasan blok menyebut T+1), ringkasan Telegram + kartu Mode otomatis + Pengaturan
+  menampilkan kas cair. Sinyal US: "Pasang bracket (TP + SL) lalu boleh tidur — tutup otomatis 03:55/04:55 WIB".
+  tools/uji-varian-us.mjs + workflow manual "Uji varian US harian" (Yahoo 60 hari, meniru pemilihan kandidat runner,
+  varian stop or_mid/or_low × target 1/1,5/2/3R × beli s.d. 22:30/23:00/23:30) → ringkasan run + data/daytrade/uji-varian-us.json.
+  Arsip data/bars/us hanya berisi bar s.d. ±11:30 ET (kandidat berhenti di-refresh) → tidak cukup untuk uji keluar sore.
+  Butuh job cron-job.org ke-4 "DayTrade US sesi 2" `30 1 * * 2-6` (01:30 WIB Selasa–Sabtu, body part "2") karena bagian 1
+  (19:45) habis 01:25 WIB sedangkan posisi harian dipantau s.d. 03:55 WIB.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX
