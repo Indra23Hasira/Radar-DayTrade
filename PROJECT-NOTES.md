@@ -78,6 +78,9 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   sekali (penanda v9: strategy bsjp, TP 3, SL 2, maks tahan 10, maks posisi 5, 3/hari, 20%/posisi, balanceFrom 2026-12-04).
   Rapor kelayakan dipisah per strategi (`sameScheme`: t.strategy === "bsjp"). Setelan BSJP ada di Pengaturan IDX.
   Cron-job.org IDX sesi 1 (08:15) & sesi 2 (12:45) tetap dipakai. `--bsjp-k1` hanya untuk uji (kriteria tanpa MA).
+- v0.9.1 (3 Des 2026) **US dimatikan** (permintaan Indra: fokus IDX, hemat Firestore): daytrade-us.yml tanpa jadwal cron
+  & job hanya jalan kalau variabel repo DAYTRADE_US = on; app `US_AKTIF = false` → tab US & Gabungan disembunyikan, setelan
+  US tidak dibaca. Job cron-job.org "DayTrade US sesi 1/2" diminta dinonaktifkan Indra. Jurnal US tetap tersimpan.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX

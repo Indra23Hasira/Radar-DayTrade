@@ -2,12 +2,16 @@ name: DayTrade US otomatis (paper)
 
 # Runner otomatis: scan ORB, jurnal paper di Firestore, sinyal ke Telegram. Tidak pernah order ke broker.
 # Jadwal cron dalam UTC. Jadwal cadangan (+20/25 menit) hanya jalan kalau jadwal utama tertunda/terlewat.
+#
+# DIMATIKAN 3 Des 2026 (permintaan Indra): fokus IDX, hemat kuota Firestore. Uji 4 putaran membuktikan skema US jangka
+# pendek tidak punya edge (lihat PROJECT-NOTES.md). Jadwal cron dihapus dan job dilewati kecuali variabel repo
+# DAYTRADE_US = on (Settings → Secrets and variables → Actions → Variables). Untuk menyalakan lagi: isi variabel itu
+# dan kembalikan jadwal di bawah.
+#   - cron: "45 12 * * 1-5"   # bagian 1 (19:45 WIB)
+#   - cron: "10 13 * * 1-5"   # cadangan bagian 1
+#   - cron: "30 18 * * 1-5"   # bagian 2 (01:30 WIB)
+#   - cron: "50 18 * * 1-5"   # cadangan bagian 2
 on:
-  schedule:
-    - cron: "45 12 * * 1-5"   # bagian 1 (19:45 WIB, sebelum buka s.d. 23:30 WIB)
-    - cron: "10 13 * * 1-5"  # cadangan bagian 1
-    - cron: "30 18 * * 1-5"   # bagian 2 (01:30 WIB, hanya kalau mode jual hari ini)
-    - cron: "50 18 * * 1-5"  # cadangan bagian 2
   workflow_dispatch:
     inputs:
       part:
@@ -28,6 +32,7 @@ concurrency:
 
 jobs:
   run:
+    if: ${{ vars.DAYTRADE_US == 'on' }}
     runs-on: ubuntu-latest
     timeout-minutes: 350
     steps:
