@@ -120,6 +120,12 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   3/10 tahun; untungnya terkumpul di 2020 & 2025). Ditahan s.d. penutupan lebih buruk (kenaikan hilang siang). Filter
   IHSG tidak membantu jangka panjang. K3 (naik tenang) minus semua. 0 lolos. Versi pertama (+1 tick) −0,45…−0,9% → terlalu berat.
   Varian "jual 09:30" tidak bisa diuji jangka panjang (Yahoo 5 menit hanya 60 hari).
+- 3 Des 2026 uji BSJP target persen (tools/uji-bsjp-target.mjs, usul Indra: keluar di target %, bukan jam). A = TP besok,
+  kalau tidak kena jual penutupan (±SL 3%); B = TP + SL, tahan s.d. kena (maks 10 hari). TP 2/3/5%, SL 3/5%, K1/K2 ±IHSG,
+  2017–2026: 0/48 lolos, SEMUA negatif bahkan versi optimis (TP dianggap kena dulu). Terbaik: A K2 TP2% tanpa SL ±0,00%
+  (menang 59%); B K2 TP2%/SL5% menang 67% tapi −0,50%/trade (rugi di SL jauh lebih besar dari untung di TP + fee 0,4%).
+  KESIMPULAN IDX: tidak ada skema jangka pendek (day trade/BSJP) yang lolos setelah fee → sesuai rencana Indra, aplikasi
+  akan dialihkan ke keperluan lain.
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.
