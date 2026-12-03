@@ -9,7 +9,9 @@
 //   K2 naik + tren : K1 + harga > MA20 dan MA5 > MA20
 //   K3 naik tenang : naik 1–5%, tutup di 20% teratas rentang, harga > MA20
 //   Filter IHSG naik (ditutup naik hari D): ya / tidak.  Maks 3 saham/hari (nilai transaksi relatif tertinggi).
-// Beli = harga penutupan D + 1 tick. Keluar besok (D+1):
+// Beli = harga penutupan D (antre di pra-penutupan → terisi di harga lelang penutupan, tanpa selip tick);
+// jual di pembukaan = harga lelang pra-pembukaan. (Versi pertama memakai +1 tick → terlalu berat untuk order lelang.)
+// Keluar besok (D+1):
 //   X1 jual di harga pembukaan · X2 antre jual TP +2%, kalau tidak kena jual di penutupan
 //   X3 antre jual TP +3%, kalau tidak kena jual di penutupan · X4 jual di penutupan (acuan: tahan 1 hari)
 // Biaya beli 0,15% + jual 0,25%. Simulasi modal: 3 slot sama besar, slot kosong = kas menganggur.
@@ -74,7 +76,7 @@ function run(cfg) {
     const picks = byDate.get(d).filter(KRIT[cfg.k]).sort((a, b) => b.valR - a.valR).slice(0, PER_DAY);
     if (!picks.length) continue;
     let dayR = 0;
-    for (const x of picks) { const e = x.c + tick(x.c); const r = net(e, EXIT[cfg.x].fn(e, x.n)); trades.push({ d, r }); dayR += r / PER_DAY; }
+    for (const x of picks) { const e = x.c, ex = EXIT[cfg.x].fn(e, x.n); const r = net(e, ex); trades.push({ d, r, g: ex / e - 1 }); dayR += r / PER_DAY; }
     eq *= 1 + dayR; pk = Math.max(pk, eq); dd = Math.max(dd, 1 - eq / pk);
   }
   const rs = trades.map(t => t.r), n = rs.length, sum = rs.reduce((a, b) => a + b, 0);
@@ -84,7 +86,8 @@ function run(cfg) {
   const yr = Object.fromEntries(Object.entries(years).map(([y, a]) => [y, { n: a.length, avg: a.reduce((s, x) => s + x, 0) / a.length }]));
   const ys = Object.keys(yr).sort(), yPos = ys.filter(y => yr[y].avg > 0).length, last3 = ys.slice(-3).every(y => yr[y].avg > 0);
   const nYears = (Date.parse(dates.at(-1)) - Date.parse(dates[0])) / (365.25 * 864e5);
-  const r = { cfg, n, avg: n ? sum / n : 0, win: n ? rs.filter(x => x > 0).length / n : 0, pf: gl ? gw / gl : 0, cagr: eq ** (1 / nYears) - 1, dd, yr, yPos, nY: ys.length, last3 };
+  const gross = n ? trades.reduce((a, t) => a + t.g, 0) / n : 0;
+  const r = { cfg, n, avg: n ? sum / n : 0, gross, win: n ? rs.filter(x => x > 0).length / n : 0, pf: gl ? gw / gl : 0, cagr: eq ** (1 / nYears) - 1, dd, yr, yPos, nY: ys.length, last3 };
   r.pass = n >= 200 && r.avg >= 0.003 && r.pf >= 1.2 && yPos >= Math.ceil(ys.length * 0.7) && last3;
   return r;
 }
@@ -96,9 +99,9 @@ const name = (c) => `${c.k}${c.ihsg ? " + IHSG naik" : ""} · ${EXIT[c.x].label}
 const years = [...new Set(res.flatMap(r => Object.keys(r.yr)))].sort();
 const md = [
   `## Uji BSJP IDX — data harian ${dates[0]} s.d. ${dates.at(-1)} (${data.size - 1} saham)`, "",
-  "% bersih per trade setelah fee beli 0,15% + jual 0,25% dan selip 1 tick. Modal: 3 slot sama besar.", "",
-  `| skema | trade | %/trade | menang | PF | per tahun (modal) | drawdown | tahun untung | lolos |`, "|---|---|---|---|---|---|---|---|---|",
-  ...res.map(r => `| ${name(r.cfg)} | ${r.n} | ${P(r.avg)} | ${Math.round(r.win * 100)}% | ${r.pf.toFixed(2)} | ${P(r.cagr)} | -${(r.dd * 100).toFixed(0)}% | ${r.yPos}/${r.nY} | ${r.pass ? "✅" : "—"} |`),
+  "% bersih per trade setelah fee beli 0,15% + jual 0,25% (harga lelang, tanpa selip). Kolom kotor = sebelum fee. Modal: 3 slot sama besar.", "",
+  `| skema | trade | kotor | %/trade | menang | PF | per tahun (modal) | drawdown | tahun untung | lolos |`, "|---|---|---|---|---|---|---|---|---|---|",
+  ...res.map(r => `| ${name(r.cfg)} | ${r.n} | ${P(r.gross)} | ${P(r.avg)} | ${Math.round(r.win * 100)}% | ${r.pf.toFixed(2)} | ${P(r.cagr)} | -${(r.dd * 100).toFixed(0)}% | ${r.yPos}/${r.nY} | ${r.pass ? "✅" : "—"} |`),
   "", "### %/trade per tahun", "", `| skema | ${years.join(" | ")} |`, `|---|${years.map(() => "---").join("|")}|`,
   ...res.map(r => `| ${name(r.cfg)} | ${years.map(y => r.yr[y] ? `${P(r.yr[y].avg)} (${r.yr[y].n})` : "·").join(" | ")} |`),
 ].join("\n");
