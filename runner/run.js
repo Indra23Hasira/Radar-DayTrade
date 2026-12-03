@@ -15,7 +15,7 @@ import {
   gapStats, evaluateTrade, marketClock, localParts, localToSec, hhmm, dayLabel, toWIB, openingRange, verdict,
 } from "../lib/engine.js";
 import { DEFAULTS, feesFrom, migrateSettings } from "../lib/defaults.js";
-import { report, CRITERIA, verdictOf, fmtR } from "../lib/report.js";
+import { report, CRITERIA, verdictOf, fmtR, sameScheme } from "../lib/report.js";
 import { yahooLive, yahooFixtures, mapLimit } from "./sources.js";
 import { fileStore, resilientStore } from "./store.js";
 import { IDX_FALLBACK } from "./idx-fallback.js";
@@ -295,7 +295,7 @@ async function evaluateOpen(trades, fees, today, notify = true) {
 // ---------------------------------------------------------------- ringkasan harian
 let SET = null; // pengaturan pasar ini (untuk saldo di ringkasan)
 async function dailySummary(today, trades, sigs, uniInfo) {
-  const r = report(trades);
+  const r = report(sameScheme(trades, SET));
   const by = (s) => sigs.filter(x => x.status === s).length;
   const closedToday = trades.filter(t => t.result?.status === "closed" && (t.result.exitDate || t.date) === today);
   const openNow = trades.filter(t => t.result?.status !== "closed");
@@ -486,7 +486,7 @@ async function main() {
     await store.setRunner(M.id, { summaryDate: today });
   }
   archive(today, cands);
-  await beat(dayDone ? "selesai" : "bagian selesai", { parts: { [today]: { [`p${PART}`]: "done" } }, lastReport: report(trades) && { n: report(trades).n } });
+  await beat(dayDone ? "selesai" : "bagian selesai", { parts: { [today]: { [`p${PART}`]: "done" } }, lastReport: { n: report(sameScheme(trades, S)).n } });
   log("selesai");
 }
 

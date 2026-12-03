@@ -308,7 +308,7 @@ import {
   riskCheck, ticketText, prevCloseOf, hhmm, localParts, evaluateTrade, gapStats, toWIB, dayLabel,
 } from "./lib/engine.js";
 import { DEFAULTS, migrateSettings } from "./lib/defaults.js";
-import { report, CRITERIA, verdictOf, fmtR } from "./lib/report.js";
+import { report, CRITERIA, verdictOf, fmtR, sameScheme } from "./lib/report.js";
 import { paperBalance, effectiveSettings, settledCash } from "./lib/balance.js";
 
 // ---------------------------------------------------------------- konfigurasi
@@ -968,7 +968,7 @@ function renderAuto(runner, sigs, sigDate, market = S.market) {
   }).join("") : `<tr><td colspan="5" class="empty">Belum ada sinyal${sigDate ? " " + dayLabel(sigDate) : ""}.</td></tr>`;
   // rapor
   const autoTrades = S.trades.filter(t => t.auto && t.market === market && !t.replay);
-  const r = report(autoTrades);
+  const r = report(sameScheme(autoTrades, st));
   const v = verdictOf(r);
   $("autoVerdict").innerHTML = `<span class="tag ${v === "LULUS" ? "pass" : "exp"}" style="margin-left:6px">${v}</span>`;
   $("autoStats").innerHTML = `

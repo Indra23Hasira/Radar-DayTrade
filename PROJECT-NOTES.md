@@ -65,6 +65,8 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   Arsip data/bars/us hanya berisi bar s.d. ±11:30 ET (kandidat berhenti di-refresh) → tidak cukup untuk uji keluar sore.
   Butuh job cron-job.org ke-4 "DayTrade US sesi 2" `30 1 * * 2-6` (01:30 WIB Selasa–Sabtu, body part "2") karena bagian 1
   (19:45) habis 01:25 WIB sedangkan posisi harian dipantau s.d. 03:55 WIB.
+  Rapor kelayakan (app + Telegram) kini hanya menghitung trade dengan mode jual = setelan sekarang (`sameScheme`); saldo &
+  kas cair tetap dari semua trade.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX
