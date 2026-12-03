@@ -87,6 +87,11 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   cron-job.org 08:15 menunggu di antrean concurrency yang sama dan DIBATALKAN GitHub saat cron cadangan ikut antre (hanya 1
   run pending per grup). Firestore normal (run sempat baca/tulis). Diperbaiki di v0.7.2. Karena mode IDX kini "akhir sesi 2",
   dibuat job cron-job.org ke-3 (3 Des, uji coba 204): "DayTrade IDX sesi 2" `45 12 * * 1-5`, body part "2".
+- 3 Des 2026 hasil uji varian US harian (Yahoo 7 Okt–2 Des 2026, 40 hari, 517 saham, 120 trade per varian): SEMUA varian
+  rugi. or_mid: 1R −0,27R/trade (menang 37%, TP 30 / SL 59), 1,5R −0,34R, 2R −0,35R, 3R −0,31R; or_low: 1R −0,27R,
+  1,5R −0,25R, 2R −0,24R, 3R −0,23R (DD ±30R). Batas jam beli 22:30/23:00/23:30 tidak berpengaruh (jatah 3 trade/hari
+  sudah habis sebelum 22:30). Kesimpulan: breakout ORB long pada saham OR teramai cenderung gagal di periode ini →
+  jangan uang sungguhan; skema tetap jalan paper.
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.
