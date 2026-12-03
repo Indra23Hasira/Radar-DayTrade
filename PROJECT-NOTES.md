@@ -102,6 +102,12 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   kuartal** (−0,07 s.d. −0,15R/trade, 1.000–2.000 trade; terbaik orb60 or_low ±SPY −0,07R). Biaya (komisi min $1 per order
   pada risiko $50 ≈ 0,04R + slippage 0,05% ≈ 0,03R) ≈ 0,07R/trade → sebelum biaya edge ≈ nol. Kesimpulan: keluarga skema
   ORB/reclaim long di saham besar AS tidak punya edge; berhenti mencari varian di keluarga ini.
+- 3 Des 2026 uji putaran 4 "beli saat tutup, jual saat buka" (tools/uji-overnight-us.mjs, harian 5 Des 2016–2 Des 2026,
+  MOC/MOO, dividen ikut, komisi IBKR Fixed + selip 0,01%/sisi, akun cash T+1 = modal dibagi dua bergantian). Efek malam
+  NYATA (SPY malam tanpa biaya +11,4%/th vs jam bursa +2,9%) tapi kalah dari SPY beli-tahan +14,7%/th. Bersih di akun cash:
+  SPY $5rb −13%/th (komisi min $1), $25rb +0,9%, $100rb +2,5%; QQQ $25rb +2,3%, $100rb +3,6%; akun margin SPY $25rb +4,2%;
+  Top 10 malam 20 hari $25rb −31%/th, $100rb +2,9% (DD 29%). 2022 semua minus (−9 s.d. −14%). Kesimpulan: tidak layak —
+  lebih rendah dari sekadar menahan ETF.
 - Fee IDX (0,15% + 0,25%) menggerus R: 2R kotor bisa jadi ±1,2R bersih → stop sempit sering tidak layak.
 - Contoh nyata: TSLA 4→5 Nov 2026 gap di bawah stop → −2,47R (stop tidak melindungi dari gap).
 - Data Yahoo IDX intraday tampak terlambat beberapa menit; runner mencatat keterlambatan per sinyal.
