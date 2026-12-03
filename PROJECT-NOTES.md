@@ -7,6 +7,10 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
 ## Keputusan Indra
 - Project terpisah dari Radar IDX/US (itu untuk swing/jangka panjang); app ini khusus day trade, tab IDX + US.
 - IDX: gaya "beli pagi jual siang" (mode default jual akhir sesi 1). Universe otomatis: nilai transaksi rata-rata ≥ Rp5 miliar.
+- IDX mulai 4 Des 2026: **uji BSJP paper 1 bulan** (permintaan Indra, ingin lihat hasil aktual walau backtest ±0 bersih):
+  15:35 pilih saham K2 (naik ≥3%, tutup di 25% teratas rentang, transaksi ≥1,5× rata-rata 20 hari, harga > MA20, MA5 > MA20,
+  bukan ARA), maks 3/hari, beli di harga penutupan (pra-penutupan), TP +3% / SL −2%, ditahan s.d. kena (maks 10 hari bursa),
+  maks 5 posisi, 20% modal per posisi; saldo paper IDX dihitung ulang mulai 4 Des. Evaluasi ±4 Jan 2027.
 - US (mulai 3 Des 2026): skema **harian** — beli s.d. 23:00 WIB, bracket TP/SL (stop tengah OR, target 1,5R sementara),
   yang belum kena ditutup otomatis 5 menit sebelum tutup; tujuannya bisa dipakai sungguhan tanpa begadang. Alasan: banyak
   kena SL + risiko gap semalam di skema lama "jual besok" (beli s.d. 23:30, jual 23:30 WIB besok; jurnalnya tetap disimpan).
@@ -67,6 +71,13 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   (19:45) habis 01:25 WIB sedangkan posisi harian dipantau s.d. 03:55 WIB.
   Rapor kelayakan (app + Telegram) kini hanya menghitung trade dengan mode jual = setelan sekarang (`sameScheme`); saldo &
   kas cair tetap dari semua trade.
+- v0.9 (3 Des 2026) **IDX strategi BSJP** (S.strategy "bsjp"; runner bsjpRun/bsjpPick/bsjpEval): bagian 1 hanya memantau
+  posisi terbuka (keluar langsung kalau tidak ada), bagian 2 memantau 13:30–15:50, 15:35 pilih (sinyal "pending" +
+  Telegram "antre beli"), ≥16:03 ambil harga penutupan resmi (meta.regularMarketPrice) → trade paper + Telegram TP/SL/lot.
+  Gap pembukaan ≥TP / ≤SL terjual di pembukaan; bar yang kena TP & SL dianggap SL dulu. Setelan tersimpan lama dimigrasi
+  sekali (penanda v9: strategy bsjp, TP 3, SL 2, maks tahan 10, maks posisi 5, 3/hari, 20%/posisi, balanceFrom 2026-12-04).
+  Rapor kelayakan dipisah per strategi (`sameScheme`: t.strategy === "bsjp"). Setelan BSJP ada di Pengaturan IDX.
+  Cron-job.org IDX sesi 1 (08:15) & sesi 2 (12:45) tetap dipakai. `--bsjp-k1` hanya untuk uji (kriteria tanpa MA).
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX

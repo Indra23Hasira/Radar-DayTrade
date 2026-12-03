@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
-import { MARKETS, exitWindow, slotsFor } from "../lib/markets.js";
+import { MARKETS, exitWindow, slotsFor, orderFee, floorTick, ceilTick, nextTradingDate } from "../lib/markets.js";
 import {
   parseChart, evaluateEntry, planExit, timeMachine, historyReplay, sizeOrder, riskCheck, prevCloseOf,
   gapStats, evaluateTrade, marketClock, localParts, localToSec, hhmm, dayLabel, toWIB, openingRange, verdict,
@@ -278,7 +278,7 @@ async function evaluateOpen(trades, fees, today, notify = true) {
   for (const t of open) {
     try {
       const p = await refreshToday(t.symbol, today);
-      const r = evaluateTrade({ market: M, parsed: p, trade: t, fees });
+      const r = t.strategy === "bsjp" ? bsjpEval(t, p, today, fees) : evaluateTrade({ market: M, parsed: p, trade: t, fees });
       if (!r || r.status !== "closed") continue;
       t.result = r;
       await store.updateTrade(t.id, { result: r });
@@ -323,6 +323,178 @@ function archive(today, cands) {
   const doc = { market: M.id, date: today, part: PART, candidates: cands.map(c => ({ symbol: c.symbol, rel: c.rel, bars: (cache.get(c.symbol)?.days[today]?.bars || []).map(b => [b.min, b.o, b.h, b.l, b.c, b.v]) })) };
   fs.writeFileSync(path.join(dir, `${today}-p${PART}.json.gz`), zlib.gzipSync(JSON.stringify(doc)));
   log(`arsip bar ${cands.length} saham disimpan`);
+}
+
+// ---------------------------------------------------------------- BSJP (beli sore jual pagi) — IDX
+// Uji 1 bulan permintaan Indra (3 Des 2026). Hasil backtest 10 tahun: kotor ±+0,4%/trade, bersih ±0 setelah fee —
+// tujuan uji ini melihat hasil aktual ke depan, bukan karena sudah terbukti untung.
+// 15:35 pilih saham K2 (naik ≥3%, tutup di 25% teratas rentang, transaksi ≥1,5× rata-rata 20 hari, harga > MA20,
+// MA5 > MA20, tidak di ARA) → antre beli di pra-penutupan → entry = harga penutupan resmi → TP/SL persen, ditahan s.d.
+// kena atau maks N hari bursa (jual di penutupan hari ke-N). Gap pembukaan di atas TP / di bawah SL = terjual di pembukaan.
+const araPct = (p) => (p <= 200 ? 0.35 : p <= 5000 ? 0.25 : 0.20);
+const bsjpK2 = (x) => x.chg >= 0.03 && x.pos >= 0.75 && x.valR >= 1.5 && x.c > x.ma20 && x.ma5 > x.ma20;
+function bsjpEval(t, p, today, fees) {
+  const f = { ...M.fees, ...(fees || {}) }, sh = t.shares;
+  const done = (exit, outcome, date, time, gap = false) => {
+    const pnl = sh * (exit - t.entry) - orderFee(f, t.entry, sh, "buy") - orderFee(f, exit, sh, "sell");
+    return { status: "closed", outcome, exit, time, exitDate: date, gap, pnl, R: Math.round((pnl / t.maxLoss) * 100) / 100 };
+  };
+  let k = 0, last = null;
+  for (const d of p.dates.filter(x => x > t.date && x <= today)) {
+    const day = p.days[d];
+    if (!day?.bars?.length) continue;
+    k++;
+    for (let i = 0; i < day.bars.length; i++) {
+      const b = day.bars[i];
+      if (i === 0 && b.o >= t.target) return done(b.o, "target", d, b.time, true);
+      if (i === 0 && b.o <= t.stop) return done(b.o, "stop", d, b.time, true);
+      if (b.l <= t.stop) return done(b.o < t.stop ? b.o : t.stop, "stop", d, b.time);
+      if (b.h >= t.target) return done(b.o > t.target ? b.o : t.target, "target", d, b.time);
+      last = b.c;
+    }
+    if (k >= (t.maxHold || 10)) {
+      const complete = d < today || day.full || now() >= localToSec(today, 16 * 60 + 2, M.tz);
+      if (complete) return done(day.close ?? last, "flat", d, "16:00");
+    }
+  }
+  return { status: "open", last };
+}
+async function bsjpPick(S, today, slots) {
+  const u = await universe(S);
+  log(`BSJP: menyaring ${u.rows.length} saham…`);
+  const rows = await mapLimit(u.rows, SIM ? 1 : 6, async (r) => {
+    try {
+      const p = await refreshToday(r.symbol, today);
+      const day = p.days[today];
+      if (!day?.bars?.length) return null;
+      const prev = p.dates.filter(d => d < today), prevClose = p.days[prev.at(-1)]?.close;
+      if (!prevClose || prev.length < 19) return null;
+      const c = day.bars.at(-1).c, h = Math.max(...day.bars.map(b => b.h)), l = Math.min(...day.bars.map(b => b.l));
+      const val = day.bars.reduce((a, b) => a + b.c * b.v, 0);
+      const avg = r.avgValue ?? prev.slice(-20).reduce((a, d) => a + p.days[d].bars.reduce((x, b) => x + b.c * b.v, 0), 0) / Math.min(20, prev.length);
+      const closes = prev.slice(-19).map(d => p.days[d].close ?? p.days[d].bars.at(-1).c);
+      const x = { symbol: r.symbol, c, chg: c / prevClose - 1, pos: h > l ? (c - l) / (h - l) : 0.5, valR: avg > 0 ? val / avg : 0,
+        ma20: (closes.reduce((a, b) => a + b, 0) + c) / 20, ma5: (closes.slice(-4).reduce((a, b) => a + b, 0) + c) / 5 };
+      if (c < 50 || (c >= h && x.chg >= araPct(prevClose) - 0.01)) return null;
+      return (A["bsjp-k1"] ? x.chg >= 0.03 && x.pos >= 0.75 && x.valR >= 1.5 : bsjpK2(x)) ? x : null; // --bsjp-k1 hanya untuk uji
+    } catch { return null; }
+  });
+  const picks = rows.filter(Boolean).sort((a, b) => b.valR - a.valR).slice(0, Math.max(0, slots));
+  log(`BSJP: ${rows.filter(Boolean).length} saham lolos kriteria, diambil ${picks.length}`);
+  return picks;
+}
+async function bsjpRun({ S, today, ss, trades, fees, beat, nap, stillMine }) {
+  const T = (min) => localToSec(today, min, M.tz);
+  const TP = (+S.bsjpTP || 3) / 100, SL = (+S.bsjpSL || 2) / 100, MAXH = +S.bsjpMaxHold || 10, MAXO = +S.bsjpMaxOpen || 5;
+  const PERDAY = +S.bsjpPerDay || 3, POS = (+S.bsjpPosPct || 20) / 100;
+  const deadline = (SIM ? now() : Math.floor(Date.now() / 1000)) + (+A["max-minutes"] || 340) * 60;
+  const s1 = ss[0], s2 = ss.at(-1);
+  const pickAt = T(s2[1] - 15), closeAt = T(16 * 60 + 3);
+  const until = Math.min(deadline, PART === 1 ? T(s1[1] + 10) : T(16 * 60 + 25));
+  const start = PART === 1 ? T(s1[0]) : T(s2[0]);
+  const openB = () => trades.filter(t => t.strategy === "bsjp" && t.result?.status !== "closed");
+  const sigs = await store.signals(M.id, today);
+  let pending = sigs.filter(x => x.setup === "bsjp" && x.status === "pending");
+  let picked = sigs.some(x => x.setup === "bsjp"), bought = !pending.length && trades.some(t => t.strategy === "bsjp" && t.date === today);
+  if (picked && !pending.length) bought = true;
+  log(`mulai bagian ${PART} (BSJP): ${openB().length} posisi terbuka · pilih saham ${hhmm(s2[1] - 15)} · TP +${TP * 100}% / SL −${SL * 100}% · maks ${MAXH} hari`);
+  if (PART === 1 && !openB().length) {
+    log("BSJP: tidak ada posisi terbuka — bagian pagi tidak perlu memantau");
+    await beat("bagian selesai", { parts: { [today]: { p1: "done" } } });
+    return;
+  }
+  let last = 0;
+  const handled = new Set();
+  while (true) {
+    const t = now();
+    if (t >= until) break;
+    if (t < start) { await nap(Math.min(start, until)); continue; }
+    if (last > 0 && !(await stillMine())) { log("runner lain mengambil alih — keluar tanpa menandai selesai"); return; }
+    await evaluateOpen(openB(), fees, today);
+    if (PART === 2 && !picked && t >= pickAt) {
+      picked = true;
+      const slots = Math.min(PERDAY, MAXO - openB().length);
+      if (slots <= 0) { log("BSJP: slot posisi penuh, tidak beli hari ini"); await tg(`ℹ️ <b>${LABEL} BSJP</b> slot posisi penuh (${openB().length}/${MAXO}) — tidak beli hari ini.`); bought = true; }
+      else {
+        const picks = await bsjpPick(S, today, slots);
+        for (const x of picks) {
+          const sig = { market: M.id, date: today, symbol: x.symbol, setup: "bsjp", status: "pending", signalTime: hhmm(s2[1] - 15), detectBar: hhmm(s2[1] - 15), rel: Math.round(x.valR * 10) / 10, signalPrice: x.c,
+            chg: Math.round(x.chg * 1000) / 10, valR: Math.round(x.valR * 10) / 10, detectedAt: iso(), reasons: [], flat: "bsjp", overnight: true };
+          await store.setSignal(`${M.id}_${today}_${x.symbol}`, sig);
+          pending.push(sig);
+        }
+        if (!pending.length) { bought = true; await tg(`ℹ️ <b>${LABEL} BSJP ${dayLabel(today)}</b>: tidak ada saham yang memenuhi kriteria (naik ≥3%, tutup dekat tertinggi, transaksi ≥1,5× rata-rata, di atas MA20).`); }
+        else await tg([`🟡 <b>${LABEL} BSJP — antre beli di pra-penutupan (15:50–16:00)</b>`,
+          ...pending.map(x => `• <b>${esc(x.symbol)}</b> ±${P(x.signalPrice)} (naik ${x.chg}%, transaksi ${x.valR}× rata-rata)`),
+          `Harga beli = harga penutupan. Setelah 16:00 saya kirim TP +${TP * 100}% / SL −${SL * 100}% final & jumlah lot.`,
+          `<i>Paper otomatis. Bukan saran keuangan.</i>`].join("\n"));
+      }
+    }
+    if (PART === 2 && picked && !bought && t >= closeAt) {
+      const eff = effectiveSettings(S, trades, Math.floor).S;
+      let cash = Math.max(0, +eff.cash - openB().reduce((a, x) => a + (x.value || 0), 0));
+      const f = { ...M.fees, ...fees }, lines = [];
+      const left = pending.filter(x => !handled.has(x.symbol));
+      for (const x of left) {
+        let close = null;
+        try {
+          const j = SIM ? null : await Y.chart(M.yahoo(x.symbol), "1d", "5m");
+          const p = await refreshToday(x.symbol, today);
+          close = j?.chart?.result?.[0]?.meta?.regularMarketPrice ?? p.days[today]?.close;
+        } catch {}
+        if (!(close > 0)) continue;
+        handled.add(x.symbol);
+        const lots = Math.floor(Math.min(eff.equity * POS, cash) / (close * 100));
+        const id = `${M.id}_${today}_${x.symbol}`;
+        if (lots < 1) { await store.setSignal(id, { ...x, status: "block", reasons: ["Kas tidak cukup untuk 1 lot"] }); lines.push(`• ${esc(x.symbol)}: dilewati (kas tidak cukup)`); continue; }
+        const shares = lots * 100, value = shares * close;
+        const target = ceilTick(close * (1 + TP), M.tick), stop = floorTick(close * (1 - SL), M.tick);
+        const buyFee = orderFee(f, close, shares, "buy");
+        const maxLoss = shares * (close - stop) + buyFee + orderFee(f, stop, shares, "sell");
+        const rNet = Math.round(((shares * (target - close) - buyFee - orderFee(f, target, shares, "sell")) / maxLoss) * 100) / 100;
+        let flatDate = today; for (let i = 0; i < MAXH; i++) flatDate = nextTradingDate(M, flatDate) || flatDate;
+        const trade = { auto: true, mode: "paper", market: M.id, strategy: "bsjp", symbol: x.symbol, date: today, signalId: id,
+          entry: close, stop, target, units: lots, shares, value, maxLoss, entryMin: 15 * 60 + 50, flatMin: s2[1] - 5, flatDate,
+          flat: "bsjp", overnight: true, maxHold: MAXH, rNet, stopRule: `pct:${SL * 100}`, targetRule: `pct:${TP * 100}`,
+          signalPrice: x.signalPrice, createdAt: iso(), replay: SIM };
+        trade.id = await store.addTrade(trade);
+        trades.push(trade);
+        cash -= value;
+        await store.setSignal(id, { ...x, status: "pass", entry: close, stop, target, units: lots, shares, value, maxLoss, rNet, tradeId: trade.id });
+        lines.push(`• <b>${esc(x.symbol)}</b> ${lots} lot @ ${P(close)} (${money(value)}) · TP ${P(target)} · SL ${P(stop)} · rugi di SL ≈ ${money(maxLoss)}`);
+        log(`BSJP beli ${x.symbol} (paper)`);
+      }
+      const still = pending.filter(x => !handled.has(x.symbol));
+      if (still.length && t < until - 300) log(`BSJP: harga penutupan ${still.length} saham belum ada, coba lagi`);
+      else {
+        bought = true;
+        for (const x of still) { await store.setSignal(`${M.id}_${today}_${x.symbol}`, { ...x, status: "block", reasons: ["Harga penutupan tidak tersedia"] }); lines.push(`• ${esc(x.symbol)}: dilewati (harga penutupan tidak tersedia)`); }
+      }
+      if (lines.length) await tg([`🟢 <b>${LABEL} BSJP ${dayLabel(today)} — dibeli di harga penutupan</b>`, ...lines,
+        `Besok sebelum 08:45 pasang antre jual TP & SL. Ditahan sampai kena, paling lama ${MAXH} hari bursa (jual di penutupan).`,
+        `<i>Paper otomatis. Bukan saran keuangan.</i>`].join("\n"));
+    }
+    if (PART === 1 && !openB().length) break;
+    if (PART === 2 && bought && t >= closeAt) break;
+    await beat(PART === 2 && !picked ? "BSJP: memantau, pilih saham 15:35" : "BSJP: memantau posisi", { openPositions: openB().length });
+    let wake = Math.floor(now() / 300) * 300 + 300 + LAG;
+    if (PART === 2 && !picked) wake = Math.min(wake, pickAt);
+    if (PART === 2 && picked && !bought) wake = Math.max(now() + 60, Math.min(wake, closeAt));
+    wake = Math.min(wake, until);
+    if (wake <= now()) wake = now() + 30;
+    if (++last > 400) break;
+    await nap(wake);
+  }
+  await evaluateOpen(openB(), fees, today);
+  if (PART === 2) {
+    const fresh = await store.runner(M.id);
+    if (fresh?.summaryDate !== today) {
+      await dailySummary(today, trades, (await store.signals(M.id, today)).filter(x => x.setup === "bsjp"), null);
+      await store.setRunner(M.id, { summaryDate: today });
+    }
+  }
+  await beat(PART === 2 ? "selesai" : "bagian selesai", { parts: { [today]: { [`p${PART}`]: "done" } } });
+  log("selesai");
 }
 
 // ---------------------------------------------------------------- utama
@@ -379,6 +551,7 @@ async function main() {
     await beat("libur", { parts: { [today]: { [`p${PART}`]: "done" } } });
     return;
   }
+  if (M.id === "idx" && S.strategy === "bsjp") return bsjpRun({ S, today, ss, trades, fees, beat, nap, stillMine });
   const win = exitWindow(M, today, S.flat, S.nextExit);
   const orMin = +S.orMinutes || 15;
   const T = (min) => localToSec(today, min, M.tz);

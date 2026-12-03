@@ -69,3 +69,22 @@ test("US skema harian: setelan lama dimigrasi, beli s.d. 23:00 WIB, jual hari ya
   const s = JSON.parse(fs.readFileSync(st, "utf8"));
   for (const t of s.trades) { assert.equal(t.overnight, false); assert.equal(t.flatDate, "2026-11-04"); assert.equal(t.result?.status, "closed"); assert.equal(t.targetRule, "1.5R"); }
 });
+
+test("IDX BSJP: pilih 15:35, beli di harga penutupan, TP +3% / SL −2%, dinilai hari berikutnya; setelan lama dimigrasi", () => {
+  const st = path.join(os.tmpdir(), `dt-bsjp-${Date.now()}.json`);
+  // setelan tersimpan lama (tanpa v9) → otomatis jadi BSJP
+  fs.writeFileSync(st, JSON.stringify({ settings: { idx: { flat: "close", equity: 10000000, cash: 10000000 } }, runner: {}, trades: [], signals: {} }));
+  const o = sim("idx", "2026-10-20", st, ["--part", "2", "--start", "12:45", "--bsjp-k1"]);
+  assert.ok(o.includes("(BSJP)"));
+  let s = JSON.parse(fs.readFileSync(st, "utf8"));
+  const t = s.trades[0];
+  assert.equal(t.strategy, "bsjp"); assert.equal(t.symbol, "BBRI");
+  assert.equal(t.target, 2880); assert.equal(t.stop, 2730);                 // 2.790 +3% / −2% ke fraksi
+  assert.equal(t.units, 7);                                                // 20% dari Rp10 jt
+  assert.equal(s.signals[`idx_2026-10-20_BBRI`].status, "pass");
+  sim("idx", "2026-10-21", st, ["--part", "1", "--start", "08:15", "--bsjp-k1"]);
+  s = JSON.parse(fs.readFileSync(st, "utf8"));
+  assert.equal(s.trades[0].result.status, "closed");
+  assert.equal(s.trades[0].result.outcome, "stop");
+  assert.equal(s.trades[0].result.R, -1);
+});

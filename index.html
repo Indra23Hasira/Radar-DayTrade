@@ -298,7 +298,7 @@
 
   </div><!-- /marketView -->
 
-  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.8.0 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
+  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.9.0 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
 </main>
 
 <script type="module">
@@ -335,6 +335,10 @@ const FIELDS = [
   ["minAvgValue", "Otomatis: min nilai transaksi rata-rata 20 hari (Rp)", "num", "idx"], ["minPrice", "Otomatis: harga minimum", "num"],
   ["slippage", "Otomatis: slippage entry (tick)", "num", "idx"], ["slippage", "Otomatis: slippage entry (%)", "num", "us"],
   ["autoStopRule", "Otomatis: stop (or_mid / or_low / pct:1)", "text"], ["autoTargetRule", "Otomatis: target (mis. 2R)", "text"],
+  ["strategy", "Strategi otomatis IDX: orb (day trade) / bsjp (beli sore jual pagi)", "text", "idx"],
+  ["bsjpTP", "BSJP: target jual (%)", "num", "idx"], ["bsjpSL", "BSJP: stop loss (%)", "num", "idx"],
+  ["bsjpMaxHold", "BSJP: maks tahan (hari bursa)", "num", "idx"], ["bsjpMaxOpen", "BSJP: maks posisi bersamaan", "num", "idx"],
+  ["bsjpPerDay", "BSJP: maks beli per hari", "num", "idx"], ["bsjpPosPct", "BSJP: % modal per posisi", "num", "idx"],
 ];
 const PROXIES = [
   (u) => `https://yahoo-proxy.indraanggriawan17.workers.dev/?url=${encodeURIComponent(u)}`,
@@ -882,7 +886,7 @@ document.querySelectorAll(".tab").forEach(b => b.onclick = () => {
 });
 
 // ---------------------------------------------------------------- mode otomatis (dibaca dari runner)
-const STATUS_TAG = { pass: ["trig", "PASS"], block: ["block", "BLOCK"], extended: ["warn", "TERLALU JAUH"], late: ["exp", "TERLAMBAT"] };
+const STATUS_TAG = { pass: ["trig", "PASS"], block: ["block", "BLOCK"], extended: ["warn", "TERLALU JAUH"], late: ["exp", "TERLAMBAT"], pending: ["wait", "ANTRE BELI"] };
 // Hemat kuota Firestore (Spark, dipakai bersama Radar IDX): trade otomatis hanya dibaca ulang
 // kalau runner menulis sesuatu yang baru; status dicek tiap 5 menit saat halaman terlihat.
 // Baca LANGSUNG dari server. getDoc/getDocs biasa diam-diam memberi hasil dari cache (bisa kosong) kalau
@@ -961,7 +965,7 @@ function renderAuto(runner, sigs, sigDate, market = S.market) {
     const res = tr?.result?.status === "closed"
       ? `<span class="${tr.result.R > 0 ? "pos" : "neg"}">${{ target: "target", stop: "stop", flat: "jual waktu" }[tr.result.outcome]}${tr.result.gap ? " (gap)" : ""} ${fmtR(tr.result.R)} · ${m.money(tr.result.pnl)}</span>`
       : tr ? `<span class="tag wait">BERJALAN</span>` : `<span class="faint">${esc((x.reasons || [])[0] || "")}</span>`;
-    const plan = x.entry ? `<span class="mono">${m.id === "idx" ? (x.units ? x.units + " lot" : "-") : (x.shares ? x.shares + " lbr" : "-")} @ ${P(x.entry)}</span><br><span class="faint mono">SL ${P(x.stop)} · TP ${P(x.target)}</span>` : `<span class="faint">breakout ${P(x.signalPrice)}</span>`;
+    const plan = x.entry ? `<span class="mono">${m.id === "idx" ? (x.units ? x.units + " lot" : "-") : (x.shares ? x.shares + " lbr" : "-")} @ ${P(x.entry)}</span><br><span class="faint mono">SL ${P(x.stop)} · TP ${P(x.target)}</span>` : `<span class="faint">${x.setup === "bsjp" ? `BSJP ±${P(x.signalPrice)} (naik ${x.chg}%)` : `breakout ${P(x.signalPrice)}`}</span>`;
     return `<tr><td class="mono">${esc(x.detectBar)}${m.id === "us" ? `<br><span class="faint">${hhmm(toWIB(m, x.date, +x.detectBar.slice(0, 2) * 60 + +x.detectBar.slice(3)).min)} WIB</span>` : ""}</td>
       <td><b>${esc(x.symbol)}</b>${x.rel ? `<br><span class="faint">aktivitas ${x.rel}×</span>` : ""}</td>
       <td><span class="tag ${tag[0]}">${tag[1]}</span></td><td>${plan}</td><td class="hide-m">${res}</td></tr>`;
