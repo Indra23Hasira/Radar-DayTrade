@@ -1,0 +1,31 @@
+name: Uji BSJP IDX 10 tahun (manual)
+
+# Uji BSJP IDX (beli sore jual pagi) pada data harian ±10 tahun — lihat tools/uji-bsjp-idx.mjs.
+# Jalankan dari tab Actions → "Uji BSJP IDX 10 tahun (manual)" → Run workflow.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  uji:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Uji varian
+        run: node tools/uji-bsjp-idx.mjs
+      - name: Simpan hasil
+        run: |
+          git config user.name "radar-daytrade-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/daytrade/uji-bsjp-idx.json
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Hasil uji BSJP IDX 10 tahun $(date -u +%F)"
+          for i in 1 2 3; do git pull -q --rebase -X theirs origin main && git push -q origin main && exit 0; sleep 5; done
