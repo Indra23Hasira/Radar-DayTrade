@@ -88,3 +88,14 @@ test("IDX BSJP: pilih 15:35, beli di harga penutupan, TP +3% / SL −2%, dinilai
   assert.equal(s.trades[0].result.outcome, "stop");
   assert.equal(s.trades[0].result.R, -1);
 });
+
+test("IDX BSJP: penutupan di atas batas maks antre → tidak terisi (paper ikut dilewati)", () => {
+  const st = path.join(os.tmpdir(), `dt-bsjp-max-${Date.now()}.json`);
+  fs.writeFileSync(st, JSON.stringify({ settings: { idx: { v9: true, strategy: "bsjp", bsjpMaxChase: 0.1, equity: 10000000, cash: 10000000 } }, runner: {}, trades: [], signals: {} }));
+  const o = sim("idx", "2026-10-20", st, ["--part", "2", "--start", "12:45", "--bsjp-k1"]);
+  assert.ok(o.includes("antre beli maks"));
+  const s = JSON.parse(fs.readFileSync(st, "utf8"));
+  assert.equal(s.trades.length, 0);
+  assert.equal(s.signals["idx_2026-10-20_BBRI"].status, "block");
+  assert.match(s.signals["idx_2026-10-20_BBRI"].reasons[0], /di atas batas antre/);
+});

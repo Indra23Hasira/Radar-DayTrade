@@ -81,6 +81,10 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
 - v0.9.1 (3 Des 2026) **US dimatikan** (permintaan Indra: fokus IDX, hemat Firestore): daytrade-us.yml tanpa jadwal cron
   & job hanya jalan kalau variabel repo DAYTRADE_US = on; app `US_AKTIF = false` → tab US & Gabungan disembunyikan, setelan
   US tidak dibaca. Job cron-job.org "DayTrade US sesi 1/2" diminta dinonaktifkan Indra. Jurnal US tetap tersimpan.
+- v0.9.2 (8 Des 2026) BSJP: pilih saham 15:45 (dulu 15:35; data Yahoo IDX terlambat → FUTR 8 Des tertulis ±218 padahal
+  sudah 224–226) + **batas maks antre beli** = harga terakhir +3% (setelan bsjpMaxChase, di bawah batas ARA, fraksi). Pesan
+  Telegram: "antre beli maks X · terakhir Y (data HH:MM, terlambat ±N mnt)" + cara pasang order di pra-penutupan. Paper
+  meniru order limit lelang: penutupan > batas → tidak terisi, sinyal BLOCK "di atas batas antre".
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX
