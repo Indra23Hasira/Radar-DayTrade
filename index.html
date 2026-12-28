@@ -298,7 +298,7 @@
 
   </div><!-- /marketView -->
 
-  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.9.2 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
+  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.9.3 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
 </main>
 
 <script type="module">
@@ -800,6 +800,9 @@ $("jFilter").onchange = () => renderJournal();
 function renderJournal() {
   const f = $("jFilter").value;
   const m = M(), ts = S.trades.filter(t => t.market === S.market && (f === "all" || (f === "auto") === !!t.auto));
+  // terbaru di atas: tanggal masuk, lalu waktu dicatat (createdAt) untuk trade di tanggal yang sama
+  const key = (t) => `${t.date || ""} ${t.createdAt || ""}`;
+  ts.sort((a, b) => (key(a) < key(b) ? 1 : key(a) > key(b) ? -1 : 0));
   S.jlist = ts;
   const closed = ts.filter(t => t.result?.status === "closed");
   const pnl = closed.reduce((a, t) => a + t.result.pnl, 0);

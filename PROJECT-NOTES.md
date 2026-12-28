@@ -85,6 +85,7 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   sudah 224–226) + **batas maks antre beli** = harga terakhir +3% (setelan bsjpMaxChase, di bawah batas ARA, fraksi). Pesan
   Telegram: "antre beli maks X · terakhir Y (data HH:MM, terlambat ±N mnt)" + cara pasang order di pra-penutupan. Paper
   meniru order limit lelang: penutupan > batas → tidak terisi, sinyal BLOCK "di atas batas antre".
+- v0.9.3 (28 Des 2026) jurnal di app diurutkan terbaru di atas (tanggal masuk, lalu createdAt) — permintaan Indra.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX
