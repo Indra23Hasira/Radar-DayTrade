@@ -86,6 +86,12 @@ Firebase: menumpang project `radar-idx-hasira` (login sama dengan Radar IDX). Ko
   Telegram: "antre beli maks X · terakhir Y (data HH:MM, terlambat ±N mnt)" + cara pasang order di pra-penutupan. Paper
   meniru order limit lelang: penutupan > batas → tidak terisi, sinyal BLOCK "di atas batas antre".
 - v0.9.3 (28 Des 2026) jurnal di app diurutkan terbaru di atas (tanggal masuk, lalu createdAt) — permintaan Indra.
+- v0.9.4 (28 Des 2026) **rangkuman mingguan BSJP** (lib/report.js `weeklyRecap`): per minggu (Senin–Jumat, tanggal tutup),
+  total sejak balanceFrom, PF, penyumbang terbesar + hasil TANPA saham itu (cek apakah aturan untung atau terbawa satu
+  saham), kelayakan & posisi terbuka. Telegram otomatis di hari bursa terakhir tiap minggu (setelah ringkasan harian,
+  penanda runner.recapWeek); manual: Actions → DayTrade IDX → Run workflow, part = `rekap`. App: tabel "Rangkuman per minggu"
+  di kartu Mode otomatis. Status 28 Des (dari jurnal): 12 trade BSJP, 6 menang, +0,68R, +Rp55rb; RATU 5 trade +3,32R,
+  tanpa RATU 7 trade −2,64R.
 
 ## Temuan
 - 9 Nov 2026: kuota harian Firestore Spark project radar-idx-hasira HABIS (RESOURCE_EXHAUSTED). Penyebab: Radar IDX

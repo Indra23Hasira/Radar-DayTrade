@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       part:
-        description: "Bagian (1, 2, atau auto)"
+        description: "Bagian (1, 2, auto, atau rekap = kirim rangkuman mingguan BSJP sekarang)"
         default: "1"
       dry_run:
         description: "Uji tanpa menyimpan & tanpa Telegram (true/false)"

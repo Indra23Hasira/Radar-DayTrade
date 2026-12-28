@@ -15,7 +15,7 @@ import {
   gapStats, evaluateTrade, marketClock, localParts, localToSec, hhmm, dayLabel, toWIB, openingRange, verdict,
 } from "../lib/engine.js";
 import { DEFAULTS, feesFrom, migrateSettings } from "../lib/defaults.js";
-import { report, CRITERIA, verdictOf, fmtR, sameScheme } from "../lib/report.js";
+import { report, CRITERIA, verdictOf, fmtR, sameScheme, weeklyRecap, mondayOf } from "../lib/report.js";
 import { yahooLive, yahooFixtures, mapLimit } from "./sources.js";
 import { fileStore, resilientStore } from "./store.js";
 import { IDX_FALLBACK } from "./idx-fallback.js";
@@ -28,7 +28,9 @@ const M = MARKETS[A.market || "idx"];
 if (!M) throw new Error("--market idx|us");
 // --part auto (dipakai jadwal GitHub): bagian dipilih dari jam bursa saat run BENAR-BENAR mulai,
 // karena cron GitHub bisa telat berjam-jam (cron bagian 2 kemarin bisa baru jalan pagi ini).
-let PART = A.part === "auto" ? 0 : Number(A.part || 1);
+// --part rekap: kirim rangkuman mingguan BSJP ke Telegram sekarang lalu selesai (tanpa memantau pasar)
+const REKAP = A.part === "rekap";
+let PART = REKAP ? 2 : A.part === "auto" ? 0 : Number(A.part || 1);
 const SIM = !!A.simulate;
 const DRY = SIM || !!A.dry;
 const LABEL = `[DayTrade ${M.name}]`;
@@ -506,9 +508,40 @@ async function bsjpRun({ S, today, ss, trades, fees, beat, nap, stillMine }) {
       await dailySummary(today, trades, (await store.signals(M.id, today)).filter(x => x.setup === "bsjp"), null);
       await store.setRunner(M.id, { summaryDate: today });
     }
+    // hari bursa terakhir minggu ini (biasanya Jumat) → kirim rangkuman mingguan sekali
+    const nxt = nextTradingDate(M, today);
+    if ((!nxt || mondayOf(nxt) !== mondayOf(today)) && fresh?.recapWeek !== mondayOf(today)) {
+      await sendRecap(S, trades, today, `minggu ${dayLabel(mondayOf(today))}`);
+      await store.setRunner(M.id, { recapWeek: mondayOf(today) });
+    }
   }
   await beat(PART === 2 ? "selesai" : "bagian selesai", { parts: { [today]: { [`p${PART}`]: "done" } } });
   log("selesai");
+}
+
+// ---------------------------------------------------------------- rangkuman mingguan BSJP
+async function sendRecap(S, trades, today, title) {
+  const bs = sameScheme(trades.filter(t => t.auto && !t.replay), S);
+  const from = String(S.balanceFrom || "").trim();
+  const r = weeklyRecap(bs, { from });
+  const fr = (x) => `${x >= 0 ? "+" : ""}${x.toFixed(2)}R`;
+  const pct = (s) => (s.n ? ` (${Math.round((s.wins / s.n) * 100)}%)` : "");
+  const pf = (x) => (x == null ? "-" : x === Infinity ? "∞" : x.toFixed(2));
+  const line = (s) => `${s.n} trade · menang ${s.wins}${pct(s)} · ${fr(s.R)} · ${money(s.pnl)}`;
+  const wk = r.weeks.find(w => w.monday === mondayOf(today));
+  const range = (w) => `${dayLabel(w.monday)}–${dayLabel(w.friday)}`;
+  const msg = [
+    `📊 <b>${LABEL} Rangkuman BSJP — ${esc(title)}</b>`,
+    wk ? `<b>Minggu ini</b> (${range(wk)}): ${line(wk)}` : `<b>Minggu ini</b>: belum ada trade selesai`,
+    `<b>Sejak ${from ? dayLabel(from) : "awal"}</b>: ${line(r.total)} · rata-rata ${r.total.n ? fr(r.total.R / r.total.n) : "-"} · PF ${pf(r.total.pf)}`,
+    r.weeks.length ? `Per minggu:\n${r.weeks.map(w => `• ${range(w)}: ${w.n} trade · menang ${w.wins} · ${fr(w.R)} · ${money(w.pnl)}`).join("\n")}` : "",
+    r.top ? `Penyumbang terbesar: <b>${esc(r.top.symbol)}</b> ${r.top.n} trade · ${fr(r.top.R)}\nTanpa ${esc(r.top.symbol)}: ${line(r.without)}` : "",
+    `Kelayakan (${verdictOf(r.rep)}):\n${CRITERIA.map(c => `${c.ok(r.rep) ? "✅" : "⬜"} ${c.label}: ${c.val(r.rep)}`).join("\n")}`,
+    `Posisi masih terbuka: ${r.open}`,
+    `<i>Paper otomatis. Bukan saran keuangan.</i>`,
+  ].filter(Boolean).join("\n\n");
+  await tg(msg);
+  log(`rangkuman mingguan terkirim (${r.total.n} trade)`);
 }
 
 // ---------------------------------------------------------------- utama
@@ -519,6 +552,7 @@ async function main() {
   const runner = (await store.runner(M.id)) || {};
   const today = localParts(now(), M.tz).date;
   if (S.autoEnabled === false || S.autoEnabled === "false") { log("mode otomatis dimatikan di Pengaturan"); return; }
+  if (REKAP) { await sendRecap(S, await store.autoTrades(M.id), today, `dikirim manual ${dayLabel(today)}`); return; }
   const ss0 = M.sessions(today);
   if (!PART) {
     const nowMin = localParts(now(), M.tz).min;

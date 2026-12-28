@@ -207,6 +207,8 @@
       <div class="stats" id="autoStats"></div>
       <div id="autoCurve"></div>
       <ul class="checks" id="autoCriteria" style="margin-top:10px"></ul>
+      <h3 class="sub">Rangkuman per minggu</h3>
+      <div id="autoWeekly"></div>
       <div class="faint" style="margin-top:8px">Semua sinyal yang lolos risk check dicatat otomatis di harga saat terdeteksi (+slippage), tanpa pilih-pilih. Kriteria lulus ditetapkan sebelum forward test dimulai.</div>
     </div>
   </section>
@@ -298,7 +300,7 @@
 
   </div><!-- /marketView -->
 
-  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.9.3 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
+  <div class="faint" style="text-align:center">Logika diadaptasi dari <a href="https://github.com/Jakeschincariol/day-trader-skill" target="_blank" rel="noopener">day-trader-skill</a> (MIT). v0.9.4 · Aturan IDX: fraksi harga, lot 100, ARA/ARB per tanggal berlaku, jeda siang, fee + PPh 0,1%.</div>
 </main>
 
 <script type="module">
@@ -308,7 +310,7 @@ import {
   riskCheck, ticketText, prevCloseOf, hhmm, localParts, evaluateTrade, gapStats, toWIB, dayLabel,
 } from "./lib/engine.js";
 import { DEFAULTS, migrateSettings } from "./lib/defaults.js";
-import { report, CRITERIA, verdictOf, fmtR, sameScheme } from "./lib/report.js";
+import { report, CRITERIA, verdictOf, fmtR, sameScheme, weeklyRecap } from "./lib/report.js";
 import { paperBalance, effectiveSettings, settledCash } from "./lib/balance.js";
 
 // ---------------------------------------------------------------- konfigurasi
@@ -995,6 +997,16 @@ function renderAuto(runner, sigs, sigDate, market = S.market) {
   if ($("balanceInfo")) $("balanceInfo").innerHTML = balanceText(m, st);
   $("autoCurve").innerHTML = r.curve.length >= 2 ? curveSvg(r.curve) : `<div class="faint">Kurva muncul setelah ada minimal 2 trade selesai.</div>`;
   $("autoCriteria").innerHTML = CRITERIA.map(c => `<li><span class="${c.ok(r) ? "pos" : "neg"}">${c.ok(r) ? "✓" : "✗"}</span><span>${esc(c.label)}</span><span class="d">${esc(c.val(r))}</span></li>`).join("");
+  // rangkuman per minggu (minggu = tanggal tutup trade, Senin–Jumat) + uji "tanpa saham penyumbang terbesar"
+  const w = weeklyRecap(sameScheme(autoTrades, st), { from: String(st.balanceFrom || "").trim() });
+  const cls = (x) => (x >= 0 ? "pos" : "neg");
+  const wr = (x) => `${x.n} · ${x.n ? Math.round((x.wins / x.n) * 100) + "%" : "-"}`;
+  $("autoWeekly").innerHTML = !w.weeks.length ? `<div class="faint">Belum ada trade selesai.</div>` : `
+    <div class="table-wrap"><table><thead><tr><th>Minggu</th><th>Trade · menang</th><th>R</th><th>P/L</th></tr></thead><tbody>
+    ${[...w.weeks].reverse().map(x => `<tr><td>${dayLabel(x.monday)}–${dayLabel(x.friday)}</td><td>${wr(x)}</td><td class="mono ${cls(x.R)}">${fmtR(x.R)}</td><td class="mono ${cls(x.pnl)}">${m.money(x.pnl)}</td></tr>`).join("")}
+    <tr><td><b>Total</b></td><td>${wr(w.total)}</td><td class="mono ${cls(w.total.R)}"><b>${fmtR(w.total.R)}</b></td><td class="mono ${cls(w.total.pnl)}"><b>${m.money(w.total.pnl)}</b></td></tr>
+    </tbody></table></div>
+    ${w.top ? `<div class="faint" style="margin-top:6px">Penyumbang terbesar: <b>${esc(w.top.symbol)}</b> ${w.top.n} trade · ${fmtR(w.top.R)}. Tanpa ${esc(w.top.symbol)}: ${wr(w.without)} · <span class="${cls(w.without.R)}">${fmtR(w.without.R)}</span> · ${m.money(w.without.pnl)} — dipakai untuk melihat apakah aturannya untung atau hanya terbawa satu saham.</div>` : ""}`;
 }
 
 function curveSvg(curve) {
